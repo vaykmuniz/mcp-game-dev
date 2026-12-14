@@ -1,436 +1,155 @@
-# Aseprite MCP Tools
+# Pixel Art XL e Aseprite
 
-A Python MCP server that gives AI assistants full control over [Aseprite](https://www.aseprite.org/) for creating pixel art and animated sprites.
+O Pixel Art XL gera e modifica sprites localmente no WSL2. O Aseprite Steam, chamado pelo MCP nativo, edita pixels, paletas, layers e frames e salva os arquivos finais. Os dois serviços usam `game-assets/` como raiz dos caminhos. O servidor de geração escuta em `http://127.0.0.1:8766/mcp`. O Aseprite usa `http://127.0.0.1:8765/mcp`.
 
-**123 tools across 18 categories** — canvas, drawing, layers, animation, palettes, effects, slices, tilemaps, exports, visual-feedback/analysis tools, and a raw Lua escape hatch. The tool set is designed so an LLM has everything it needs to produce *good* pixel art, not just primitives: shading ramps with hue shifting, ordered dithering, outlines, retro palette presets with quantization, onion-skin renders, and frame diffing, bounds and lint checks for animation work.
+## Instalação e inicialização
 
-## Examples
+Use Ubuntu no WSL2 com `uv`. Para CUDA, instale no Windows um driver NVIDIA com suporte ao WSL. Confirme o acesso com `/usr/lib/wsl/lib/nvidia-smi` dentro do Ubuntu. Reserve cerca de 11 GiB para os modelos e espaço adicional para Python, PyTorch e caches.
 
-### Cosy room (Opus 5.5)
-
-<table>
-  <tr>
-    <td align="center"><img src="examples/cosy_room/cosy_room.gif" width="512" alt="Animated isometric pixel-art bedroom at dusk with a girl doing homework and a cat asleep on the bookshelf, by Claude Opus 5.5"></td>
-  </tr>
-  <tr>
-    <td align="center"><sub>An isometric bedroom at dusk with a girl doing her homework, animated as a lofi-style loop.<br>128×128, 16-frame loop, exported at 4×.</sub></td>
-  </tr>
-</table>
-
-### Swordsman: Fable 5 vs Opus 5.5
-
-<table>
-  <tr>
-    <th>Fable 5</th>
-    <th>Opus 5.5</th>
-  </tr>
-  <tr>
-    <td align="center"><img src="examples/swordsman/swordsman.png" width="256" alt="Pixel-art swordsman drawn by Claude Fable 5"></td>
-    <td align="center"><img src="examples/swordsman/opus_redraw.png" width="256" alt="The same swordsman redrawn by Claude Opus 5.5"></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="examples/swordsman/swordsman_slash.gif" width="256" alt="4-frame sword slash by Claude Fable 5"></td>
-    <td align="center"><img src="examples/swordsman/opus_redraw_slash.gif" width="256" alt="8-frame sword slash by Claude Opus 5.5"></td>
-  </tr>
-  <tr>
-    <td align="center"><sub>The benchmark swordsman, then a slash from windup to follow-through.<br>48×48, 4-frame slash.</sub></td>
-    <td align="center"><sub>Opus 5.5 critiqued the Fable 5 sprite and redrew it at the same size.<br>48×48, 8-frame slash.</sub></td>
-  </tr>
-</table>
-
-The Fable 5 tasks recreate the benchmark from [Draw Me a Swordsman](https://ljvmiranda921.github.io/notebook/2025/07/20/draw-me-a-swordsman/) by Lj Miranda, whose findings inspired this server's expanded toolset.
-
-### Slime (Opus 5.5)
-
-<table>
-  <tr>
-    <td align="center"><img src="examples/slime/slime.png" width="256" alt="Pixel-art green slime drawn by Claude Opus 5.5"></td>
-  </tr>
-  <tr>
-    <td align="center"><sub>A green slime.<br>32×32 still, exported at 8×.</sub></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="examples/slime/slime_bounce.gif" width="544" alt="The slime hopping to the right with squash and stretch, by Claude Opus 5.5"></td>
-  </tr>
-  <tr>
-    <td align="center"><sub>The slime bouncing to the right with squash and stretch.<br>43-frame animation, exported at 4×.</sub></td>
-  </tr>
-</table>
-
-### Swordsman vs. slime (Opus 5.5)
-
-<table>
-  <tr>
-    <td align="center"><img src="examples/swordsman_vs_slime/swordsman_vs_slime.gif" width="400" alt="The swordsman slashes the slime, which flashes red as a -12 damage number pops out and its health bar drops, by Claude Opus 5.5"></td>
-  </tr>
-  <tr>
-    <td align="center"><sub>The swordsman slashes the slime, which flashes red, loses health and pops a damage number.<br>80×58, 15 frames, exported at 5×.</sub></td>
-  </tr>
-</table>
-
-## Related Projects
-
-[Aseprite Live](https://github.com/N7z/aseprite-live) – Watch an AI agent draw pixel art in Aseprite, live, in your browser 
-
-## Tool Categories
-
-| Category | Tools | Description |
-|----------|------:|-------------|
-| [Canvas](#canvas) | 7 | Create sprites, manage layers/frames, set the active state |
-| [Drawing](#drawing) | 16 | Pixels, text rows, lines, rectangles, circles, ellipses, polygons, paths, fills, gradients, isometric boxes |
-| [Text](#text) | 3 | Draw and measure text with bitmap sprite-sheet or TrueType fonts |
-| [Layers](#layers) | 7 | Delete, rename, duplicate, reorder, blend modes, merge, flatten |
-| [Selection & Regions](#selection--regions) | 4 | Move, copy, and erase rectangular regions or colors |
-| [Effects](#effects) | 12 | Outlines, color replacement, HSL adjustment, ordered dithering, native Aseprite filters |
-| [Animation](#animation) | 24 | Frames, cels, tags, tweening with easing, propagation |
-| [Palette](#palette) | 8 | Get/set palettes, retro presets, color ramps, quantization, color modes |
-| [Transform](#transform) | 4 | Flip, rotate, resize, crop |
-| [Slices](#slices) | 5 | Named regions, 9-patch centers, pivot points |
-| [Tilemap](#tilemap) | 5 | Tilemap layers, tileset editing, tile placement |
-| [Export & Import](#export--import) | 8 | PNG, GIF, sprite sheets, per-layer/per-tag export, previews on a background, image import |
-| [Inspection](#inspection) | 6 | Read pixels (one layer, the visible composite, or as text rows) and sprite metadata |
-| [Analysis & Visual Feedback](#analysis--visual-feedback) | 6 | Sprite previews the model can see, onion-skin renders, frame diffing, bounds, lint, color statistics |
-| [Quality](#quality) | 4 | Validate and sanitize animation consistency |
-| [Scene](#scene) | 1 | Copy layers between sprite files |
-| [Preview & Guide](#preview--guide) | 3 | Local HTTP preview server, workflow guide |
-| [Scripting](#scripting) | 1 | Raw Lua escape hatch for anything not covered above |
-
-### Canvas
-
-| Tool | Description |
-|------|-------------|
-| `create_canvas` | Create a new sprite with the given dimensions |
-| `add_layer` | Add a new layer, optionally inside a named group |
-| `add_group` | Add a new (optionally nested) group layer |
-| `add_frame` | Append a new frame |
-| `set_frame` | Set the active frame |
-| `set_frame_duration` | Set one frame's duration in ms |
-| `set_layer` | Set the active layer (optionally creating it) |
-
-### Drawing
-
-All `_at` variants target a specific layer/frame and can create the cel on demand. Coordinates are sprite-global.
-
-```
-draw_rows(filename="mug.aseprite", layer_name="mug", frame_index=1, x=4, y=2,
-          rows=[".WWWW..",
-                ".WWWWKK",
-                ".WWWW.K",
-                "..WW.K."],
-          legend={"W": "#F4F4F4", "K": "#8B5A2B"}, outline="#1A1C2C")
-```
-
-`.` (or any character missing from the legend) leaves a pixel untouched; `read_rows` returns pixels in the same format, so an edit is read, change a few characters, draw again.
-
-| Tool | Description |
-|------|-------------|
-| `draw_pixels` | Plot individual pixels with per-pixel colors |
-| `draw_pixels_at` | Plot pixels on a specific layer/frame |
-| `draw_line` / `draw_line_at` | Lines with thickness |
-| `draw_rectangle` / `draw_rectangle_at` | Outlined or filled rectangles |
-| `draw_circle` / `draw_circle_at` | Outlined or filled circles |
-| `draw_ellipse_at` | Outlined or filled ellipses with separate x/y radii |
-| `draw_polygon` | Outlined or filled polygons from a point list |
-| `draw_path` | Polyline through a point list with thickness |
-| `fill_area` / `fill_area_at` | Paint-bucket flood fill |
-| `apply_gradient_rect` | Smooth linear gradient fill in a rectangle |
-| `draw_rows` | Pixels as rows of characters plus a colour legend, like ASCII art, with an optional 1px outline — the compact way to place hand-chosen detail (faces, hands, animals, handles) |
-| `draw_iso_box` | Solid 2:1 isometric box with clean 2-1 edges and a colour per face, for furniture and props |
-
-### Text
-
-Aseprite's Lua API has no text drawing, so glyphs are rasterised on the server and composited into the sprite. Two font backends are supported: **bitmap** sprite-sheet fonts (the right choice for pixel art — glyphs are already pixels and `size` scales them by whole numbers) and **TrueType** `.ttf`/`.otf` files, rendered without antialiasing unless you ask for it.
-
-Fonts are discovered in `~/.aseprite-mcp/fonts`: a bitmap font is a directory containing `font.json` plus its sheet PNGs; a TrueType font is just the font file. Installed system fonts are listed too. `font` also accepts a direct path.
-
-| Tool | Description |
-|------|-------------|
-| `list_text_fonts` | List the bitmap and TrueType fonts available to `draw_text` |
-| `measure_text` | Width, height, advance and baseline extents — size a panel or centre a label without redrawing to find out |
-| `draw_text` | Draw text with anchors, faux bold, outline, drop shadow and letter spacing |
-
-Call `measure_text` first when the layout depends on the text: it returns the same metrics `draw_text` will use, so a label can be centred or a plate sized in one pass.
-
-```
-measure_text(text="MODERATOR", font="minecraft", size=2, bold=1)
-  -> width=115 height=15 advance_width=117 above_baseline=14 below_baseline=1 left_bearing=0
-
-draw_text(filename="badge.aseprite", text="MODERATOR", x=64, y=17,
-          font="minecraft", size=2, anchor="baseline", bold=1,
-          color="#FFFFFF", shadow_color="#14237A")
-```
-
-Anchors are `topleft`/`top`/`topright`, `left`/`center`/`right`, `bottomleft`/`bottom`/`bottomright`, plus `baselineleft`/`baseline`/`baselineright` for pinning several labels to one baseline. Outline and shadow grow the stamp but never move the glyphs.
-
-#### font.json
-
-```json
-{
-  "name": "my-font",
-  "letter_gap": 1,
-  "space_width": 3,
-  "sheets": [{
-    "file": "sheet.png",
-    "cell_w": 8, "cell_h": 8,
-    "ascent": 7,
-    "chars": [" !\"#$%&'()*+,-./", "0123456789:;<=>?"]
-  }],
-  "overrides": {
-    "86": {"ascent": 7, "rows": ["#...#", "#...#", ".#.#.", "..#.."]}
-  }
-}
-```
-
-Each sheet carries its own `ascent`, so sheets with different cell sizes still share a baseline — that is how a compact ASCII sheet and a taller accented sheet combine into one run. `origin` shifts the cell grid when the sheet has a margin, `ink_rule: "dark"` reads sheets that use an opaque white background to delimit variable-width glyph boxes, and `advance: "box"` takes the advance from the box rather than the ink. `overrides` replaces individual glyphs with hand-drawn rows, which is useful when a sheet ships a glyph that is off-centre or too tall to sit on the line.
-
-### Layers
-
-| Tool | Description |
-|------|-------------|
-| `delete_layer` | Delete a layer by name |
-| `rename_layer` | Rename a layer |
-| `duplicate_layer` | Duplicate a layer with all cels, opacity, and blend mode, optionally into a group |
-| `reorder_layer` | Move a layer to a position in the stack |
-| `set_layer_blend_mode` | Set blend mode (multiply, screen, overlay, ... 19 modes) |
-| `merge_layer_down` | Merge a layer into the one below it |
-| `flatten_sprite` | Flatten all layers into one |
-
-### Selection & Regions
-
-| Tool | Description |
-|------|-------------|
-| `move_region` | Cut a rectangle of pixels and paste it elsewhere |
-| `copy_region` | Copy a rectangle to another position, layer, or frame |
-| `erase_region` | Make a rectangle transparent |
-| `erase_color` | Magic-eraser: make all pixels of a color transparent (with tolerance) |
-
-### Effects
-
-The pixel-art toolbox: clean outlines, palette-respecting blends, and shading variants.
-
-| Tool | Description |
-|------|-------------|
-| `outline_cel` | Add a 1px outline around all opaque pixels, or only around the shapes in a region |
-| `replace_color` | Replace one color with another (with tolerance), preserving alpha |
-| `adjust_hsl` | Shift hue/saturation/lightness of a cel — palette swaps, night scenes, shadows |
-| `apply_dither_gradient` | Two-color gradient using Bayer 4×4 ordered dithering |
-| `apply_dither_pattern` | Uniform dithered mix of two colors at a given density |
-
-Native filters run Aseprite's own engine commands on a layer and frame:
-
-| Tool | Description |
-|------|-------------|
-| `outline_native` | Aseprite's Outline command around opaque pixels |
-| `adjust_hsl_native` | Aseprite's Hue/Saturation/Lightness filter |
-| `adjust_brightness_contrast` | Brightness/Contrast filter |
-| `invert_colors` | Colour inversion |
-| `apply_convolution` | Convolution filter: blur, sharpen, edge, emboss … |
-| `list_convolution_matrices` | List the built-in matrices for `apply_convolution` |
-| `extract_palette` | Build an optimal palette from the sprite (native colour quantization) |
-
-### Animation
-
-| Tool | Description |
-|------|-------------|
-| `add_frames` | Append N frames with optional duration |
-| `delete_frame` | Delete a frame |
-| `set_frame_duration_all` | Set every frame's duration |
-| `duplicate_frame_range` | Duplicate a frame range N times |
-| `copy_frame` / `propagate_frame_to_range` | Copy all cels of a frame to other frames |
-| `create_cel` / `clear_cel` / `copy_cel` | Cel lifecycle on a layer/frame |
-| `propagate_cels` | Copy selected layers' cels across a frame range |
-| `set_cel_position` | Place a cel at x,y |
-| `set_cel_opacity` | Set a single cel's opacity |
-| `offset_cel_positions` | Shift cels by a delta across frames |
-| `tween_cel_positions` | Linear position tween across frames |
-| `tween_cel_positions_eased` | Position tween with easing (ease_in/out, smoothstep) |
-| `tween_cel_opacity_eased` | Opacity tween with easing |
-| `tween_cel_scale_eased` | Scale tween with easing and anchor |
-| `oscillate_cel_positions` | Sine-wave motion (bobbing, breathing, hovering) |
-| `set_tag` / `delete_tag` | Animation tags with direction (forward/reverse/pingpong) |
-| `set_layer_visibility` / `set_layer_opacity` | Layer-level visibility and opacity |
-| `set_onion_skin` | Configure onion-skin UI prefs (see `render_onion_skin` for batch use) |
-| `get_sprite_info` | Sprite metadata: size, layers, frames, durations, tags |
-
-### Palette
-
-| Tool | Description |
-|------|-------------|
-| `get_palette` | Read the palette as hex colors |
-| `set_palette` | Set the palette from a list of hex colors |
-| `list_palette_presets` | List built-in retro palettes |
-| `apply_palette_preset` | Apply a preset: `gameboy`, `pico8`, `c64`, `cga`, `dawnbringer16`, `dawnbringer32`, `grayscale_4`, `monochrome` |
-| `generate_color_ramp` | Build a dark→light shading ramp with hue shifting from a base color |
-| `quantize_to_palette` | Snap every pixel to the nearest palette color |
-| `remap_colors_in_cel_range` | Remap specific colors across a frame range |
-| `set_color_mode` | Convert between RGB, grayscale, and indexed |
-
-### Transform
-
-| Tool | Description |
-|------|-------------|
-| `flip_layer` | Flip a cel horizontally or vertically |
-| `rotate_layer` | Rotate a cel 90/180/270° |
-| `resize_canvas` | Scale the sprite to new dimensions |
-| `crop_canvas` | Crop to a rectangle |
-
-### Slices
-
-| Tool | Description |
-|------|-------------|
-| `create_slice` | Create a named rectangular region |
-| `set_slice_center` | Set the 9-patch stretchable center |
-| `set_slice_pivot` | Set the pivot point |
-| `list_slices` | List all slices with bounds, centers, pivots as JSON |
-| `delete_slice` | Delete a slice |
-
-### Tilemap
-
-| Tool | Description |
-|------|-------------|
-| `create_tilemap_layer` | Add a tilemap layer with its own tileset and tile grid |
-| `draw_on_tile` | Paint pixels into a tileset tile (auto-appends new tiles) |
-| `set_tiles` | Place tiles on the map by grid position |
-| `get_tile_at` | Read which tile occupies a grid cell |
-| `get_tilemap_info` | Tile size, tile count, and map dimensions as JSON |
-
-### Export & Import
-
-| Tool | Description |
-|------|-------------|
-| `export_sprite` | Export to PNG, GIF, JPG, ... |
-| `export_frame` | Export one frame as PNG with integer upscaling (to look at your work, use `view_sprite`) |
-| `export_spritesheet` | Sprite sheet (horizontal/vertical/rows/columns/packed) with optional JSON metadata and per-tag filtering |
-| `export_layers` | One PNG per layer |
-| `export_tag` | Export an animation tag as GIF or PNG sequence |
-| `export_animation` | GIF or PNG sequence of every frame or one tag, scaled, optionally on a solid background — the sprite itself is never changed |
-| `import_image_as_layer` | Import a PNG into a layer (references, premade parts) |
-| `copy_sprite` | Duplicate the .aseprite file |
-
-### Inspection
-
-| Tool | Description |
-|------|-------------|
-| `get_pixel_color` | Read one pixel's RGBA |
-| `get_pixels_rect` | Read a rectangle of pixels as JSON |
-| `get_composite_pixel` / `get_composite_rect` | Read what is visible (all layers composited) at a pixel or over a rectangle |
-| `read_rows` | Read a region as rows of characters plus a legend — the compact format `draw_rows` takes back |
-| `get_sprite_info` | Sprite metadata (also listed under Animation) |
-
-### Analysis & Visual Feedback
-
-Batch-mode equivalents of what a human artist gets from the Aseprite UI.
-
-| Tool | Description |
-|------|-------------|
-| `view_sprite` | Return an image of the frames straight to the model — zoomed, with pixel grid and coordinate rulers so it can fix exact pixels |
-| `render_onion_skin` | Render a frame over translucent ghosts of neighboring frames — check motion continuity without opening Aseprite |
-| `compare_frames` | Diff two frames, optionally one layer or region (did the feet move?): changed pixel count, percentage, bounding box |
-| `get_bounds` | Bounding box of the drawn pixels per frame, optionally one layer — measure rise and fall, ground line, canvas edges |
-| `lint_sprite` | Detached pieces, lone pixels and orphan pixels, with coordinates |
-| `get_color_stats` | Color histogram of a frame — catches palette drift and near-duplicate colors |
-
-`view_sprite` is the drawing loop's eyes: it returns the picture as MCP image content, so the model sees its work without exporting a file and opening it, and works in clients that cannot read local files. Pick frames with `"3"`, `"1-4"` or `"1,3,6-8"`, `layer_name` to isolate one layer, and `region="x,y,w,h"` to zoom into a detail with rulers still in sprite coordinates.
-
-### Quality
-
-| Tool | Description |
-|------|-------------|
-| `ensure_layers_present` | Create missing cels for layers across a frame range |
-| `validate_scene` | Report missing layers/cels as JSON |
-| `audit_animation` | Audit frames for overlaps and out-of-range layer activity |
-| `animation_sanitize` | Normalize layer order, coverage, and overlaps |
-
-### Scene
-
-| Tool | Description |
-|------|-------------|
-| `copy_layers_between_sprites` | Copy layers by name from one .aseprite file to another |
-
-### Preview & Guide
-
-| Tool | Description |
-|------|-------------|
-| `start_preview_server` / `stop_preview_server` | Serve exported files over local HTTP |
-| `animation_workflow_guide` | How to animate well: key poses, anticipation, squash and stretch, timing (`character`, `idle`, `environment`) |
-
-The server also sends short pixel-art rules as MCP `instructions` when a client connects (silhouette first, one light direction, clean lines, check each pass), so the model gets them without calling anything.
-
-### Scripting
-
-| Tool | Description |
-|------|-------------|
-| `run_lua_script` | Execute arbitrary Aseprite Lua ([API docs](https://www.aseprite.org/api/)) in batch mode. The last resort, for what no dedicated tool covers: one script can batch many operations into a single Aseprite launch. Remember to `spr:saveAs(spr.filename)` and `print()` your results. ⚠️ Runs unrestricted code on the host — only pass scripts you trust. |
-
-## Recommended Workflow for LLMs
-
-1. **Plan the palette first**: `generate_color_ramp` for each material (skin, armor, blade), or `apply_palette_preset` for a retro look.
-2. **Build in layers**: background / body / equipment / effects, so parts can be animated and edited independently.
-3. **Draw coarse to fine**: silhouette with `draw_rectangle_at` / `draw_ellipse_at` / `fill_area_at`, then refine with `draw_rows`.
-4. **Look at your work**: `view_sprite` after every pass (`region` to zoom in), fix, repeat. Use `get_color_stats` to keep the palette tight and `lint_sprite` to catch stray and detached pixels.
-5. **Shade with intent**: `adjust_hsl` for shadow layers, `apply_dither_gradient` for blends, `outline_cel` for readability.
-6. **Animate with the cel tools**: `propagate_cels`, then `tween_cel_positions_eased` / `oscillate_cel_positions`; verify with `view_sprite`, `compare_frames` and `get_bounds`; export with `export_animation` or `export_tag`.
-
-## Docker Usage
-
-### Quick Start
-
-Build and run the Docker image:
 ```bash
-docker build -t aseprite-mcp:latest .
-docker run -it --rm aseprite-mcp:latest
+mise run setup
+mise run up
+mise run down
 ```
 
-Or use the provided build scripts:
-- **Linux/macOS**: `chmod +x build-docker.sh && ./build-docker.sh`
-- **Windows**: `.\build-docker.ps1`
+`mise run setup`, `mise run up` e `mise run down` gerenciam juntos o Pixel Art XL e o Stable Audio. Cada comando tenta executar a ação nos dois serviços e retorna erro se alguma etapa falhar. O `up` também inicia o MCP nativo do Aseprite, verifica as ferramentas e confirma a disponibilidade offline dos pesos de áudio. O Aseprite usa o ambiente em `aseprite-mcp/.venv` e grava o log em `.pixel-workspace/aseprite-mcp.log`. Para verificar os serviços de imagem, use `mise run status -- --aseprite` ou `mise run test`. `mise run validate-art` roda a validação artística. A instalação completa inclui os pesos de referência. `./install.sh --core` instala a geração, img2img e inpainting. `./install.sh --reference-only` acrescenta o IP-Adapter a uma instalação existente.
 
-### Using Docker Compose
+`./start.sh --foreground` permite acompanhar o processo no terminal. No modo em segundo plano, o log fica em `.pixel-workspace/pixel-art-xl.log` e `./stop.sh` encerra somente esse serviço. Se o Aseprite estiver parado, inicialize-o com o ambiente nativo existente.
+
 ```bash
-# Production
-docker-compose up aseprite-mcp
-
-# Development mode
-docker-compose --profile dev up aseprite-mcp-dev
+cd aseprite-mcp
+ASEPRITE_MCP_ASSET_DIR="$PWD/../game-assets" ASEPRITE_MCP_HOST=127.0.0.1 \
+  MCP_TRANSPORT=streamable-http .venv/bin/python -m aseprite_mcp
 ```
 
-See [DOCKER.md](DOCKER.md) for detailed Docker setup instructions.
+### Codex
 
-### Optional: Install Aseprite via Steam
+Em uma máquina que ainda tenha a integração antiga, faça a migração uma vez. Preserve o registro existente do Aseprite.
 
-To have the container install Aseprite via SteamCMD at startup, provide Steam credentials:
-
-```powershell
-# Create a .env with STEAM_USERNAME/STEAM_PASSWORD (and optional STEAM_GUARD_CODE)
-# Then
-docker run --rm -i --env-file .env aseprite-mcp:latest
+```bash
+codex mcp remove pixie
+codex mcp add pixel-art-xl --url http://127.0.0.1:8766/mcp
+codex mcp list
 ```
 
-If installed, the binary will be at `/opt/steamapps/common/Aseprite/aseprite` and `ASEPRITE_PATH` will be picked up automatically.
+Reabra o Codex e execute `/mcp`. Se uma chamada exceder o tempo limite do cliente, abra a sessão com `codex -c mcp_servers.pixel-art-xl.tool_timeout_sec=1200`. O fluxo normal mantém os pesos pré-treinados na máquina e usa a rede durante a instalação.
 
-## Local Installation
+### Migração do Pixie
 
-### Prerequisites
-- Python 3.13+
-- `uv` package manager
-- Aseprite (set `ASEPRITE_PATH` in `.env` if it is not on your PATH)
+O servidor anterior selecionava checkpoints Pixie de 16 ou 32 pixels em Linux, usava um CLIP próprio e retornava um PNG indexado em `game-assets/generated/` com a seed. A integração atual conserva o diretório compartilhado, os caminhos relativos e a interface textual com seeds. O código original, os checkpoints, o ambiente Python antigo e os sprites continuam em disco para comparação. Os antigos scripts de instalação e de execução do Pixie encerram com uma mensagem de migração.
 
-An Aseprite run that takes longer than 60 seconds is stopped and reported as an error. Set `ASEPRITE_TIMEOUT_SECONDS` in `.env` to change that limit.
+## Áudio local
 
-### Installation:
-```json
-{
-  "mcpServers": {
-      "aseprite": {
-          "command": "/opt/homebrew/bin/uv",
-          "args": [
-              "--directory",
-              "/path/to/repo",
-              "run",
-              "-m",
-              "aseprite_mcp"
-          ]
-      }
-  }
-}
+O MCP de áudio sintetiza efeitos e trilhas procedurais com timbres retrô de 16 bits. Não baixa pesos nem exige autenticação. `mise run setup`, `mise run up` e `mise run down` gerenciam o áudio junto com Pixel Art XL e Aseprite. O ambiente fica em `.pixel-workspace/stable-audio-venv`, e a geração é feita pelas ferramentas do MCP em `127.0.0.1:8767/mcp`.
+
+```bash
+mise run up
 ```
+
+Cada chamada grava WAV PCM16, Ogg Vorbis e um manifesto JSON em um subdiretório próprio. Efeitos são mono a 32 kHz. Trilhas são estéreo a 32 kHz, geradas como loops por preset, andamento e compassos.
+
+O MCP de áudio usa FastMCP com Streamable HTTP em `127.0.0.1:8767/mcp`. A ferramenta `generate_audio` aceita `kind` (`sfx` ou `music`), `preset`, `seed` e `variations`. Para trilhas, informe também `bpm` e `bars`. A ferramenta grava em `outputs/`. O log fica em `.pixel-workspace/stable-audio.log`.
+
+```bash
+codex mcp add stable-audio --url http://127.0.0.1:8767/mcp
+codex mcp list
+```
+
+Reabra o Codex e use `/mcp` para encontrar `check_audio` e `generate_audio`. Para chamadas longas, inicie o Codex com `codex -c mcp_servers.stable-audio.tool_timeout_sec=1800`.
+
+
+## Produção de sprites
+
+1. Use `generate_variations` com um perfil do projeto. O número padrão é quatro. Use um prompt com sujeito, pose, enquadramento, materiais e os elementos que devem permanecer legíveis.
+2. Abra as alternativas com `view_sprite`. Compare o original e a versão final com zoom inteiro. Selecione pela silhueta, pela perspectiva e pelos clusters na resolução de entrega. Os sprites processados já vêm com grade regular e paleta. Use `normalize_pixel_grid`, `apply_palette` e `remove_background` para experimentar outros ajustes a partir do original.
+3. Envie o `path` do PNG processado para `aseprite.copy_sprite`, com um novo `output_filename` terminado em `.aseprite`. Caso o PNG seja parte de uma sequência numerada, importe uma cópia com um nome sem número no final para abrir só aquela alternativa.
+4. No Aseprite MCP, faça os retoques de pixels, layers e frames necessários. Use `aseprite.view_sprite` para conferir o arquivo editável e `aseprite.export_sprite` para escrever o PNG final.
+
+As dimensões de geração final são 16, 32, 48, 64 ou 128 pixels por eixo. Cada inferência salva a imagem na resolução nativa do modelo e um PNG processado. O pós-processamento mede saltos periódicos de cor nas duas direções para localizar a fase da grade, ajusta limites de células próximos à grade inferida e amostra cores representativas das células. As cores opacas são mapeadas pela distância perceptual em OKLab, sem dithering. O alfa dos sprites processados é binário. Os arquivos de saída usam nomes novos para proteger os assets existentes.
+
+| Ferramenta | Uso |
+| --- | --- |
+| `generate_sprite` | Texto, negative prompt, dimensões, paleta, referência opcional, seed, steps, guidance, LoRA e nome do PNG. |
+| `generate_variations` | Alternativas independentes. Uma seed explícita gera uma sequência reproduzível, com sufixos numerados quando há caminho de saída. |
+| `edit_sprite` | Img2img a partir de `source`. Abaixe `strength` para manter mais do sprite original. |
+| `edit_sprite_region` | Inpainting SDXL com máscara do mesmo tamanho. Use branco em uma máscara opaca ou alfa visível numa máscara transparente para marcar a seleção. O PNG final preserva o RGBA original fora da máscara. |
+| `generate_from_reference` | IP-Adapter Plus ViT-H do SDXL. Aceita uma imagem explícita ou as imagens do perfil. `reference_strength` controla a influência da referência. |
+| `normalize_pixel_grid` | Amostra a grade para as dimensões solicitadas. |
+| `apply_palette` | Aceita lista de cores RGB em hex ou arquivo `.gpl` ou `.hex` exportado pelo Aseprite. |
+| `remove_background` | Limpa fundo plano conectado à borda. Aceita cor e tolerância explícitas, e mantém transparência RGBA. |
+| `view_sprite` | Retorna conteúdo MIME PNG e permite zoom inteiro com `scale`. |
+| `get_model_info` | Mostra opções de hardware, modelos efetivamente carregados e memória do processo e da GPU. Os resultados de geração incluem duração de inferência e pico alocado pelo PyTorch. |
+
+Por exemplo, envie `{"prompt":"full-body knight in vivid orange armor","profile":"medieval","width":32,"height":32,"count":4}` a `generate_variations`. Com a mesma seed e configuração, as dimensões 32×32 e 64×64 quadradas usam a mesma tela SDXL. O mesmo original pode alimentar as duas resoluções finais.
+
+### Perfis de projeto
+
+Copie `profiles/medieval.json` e escolha um nome de perfil. Configure `palette`, `width`, `height`, `perspective`, `lighting`, `proportions`, `reference_images`, `prompt`, `negative_prompt`, `lora_strength`, `reference_strength` e `seeds`. Guarde as referências e paletas em `game-assets/`. O prefixo `outputs/` aponta para a pasta física de saída na raiz, e `game-assets/outputs` é o link de compatibilidade para o Aseprite.
+
+O perfil controla a linguagem visual com texto, a composição por referência e as cores por paleta exata. IP-Adapter oferece semelhança visual aproximada. Use img2img com força baixa quando o desenho de origem deva manter a pose e proporções. A remoção de um fundo complexo pode exigir uma máscara ou retoque no Aseprite. Revise áreas internas fechadas, elementos claros junto às bordas e detalhes muito finos em 16 ou 32 pixels.
+
+## Backend e memória
+
+Diffusers compartilha UNet, VAE e encoders entre texto, img2img e o pipeline oficial de inpainting SDXL de quatro canais. Isso permite um único processo MCP, carregamento sob demanda e serialização das inferências. Avaliei o ComfyUI e o Pixelmon como referências. A fila, os fluxos por nós e o gerenciamento de VRAM do ComfyUI são interessantes para usuários que já trabalham com sua interface. A integração direta com Diffusers evita operar um segundo serviço, usa pipelines compatíveis e mantém a normalização e a inspeção no mesmo fluxo MCP. O Pixelmon serviu como referência para geração em resolução de difusão, paleta explícita e avaliação em folhas. [Diffusers AutoPipeline](https://huggingface.co/docs/diffusers/main/api/pipelines/auto_pipeline) · [Pixelmon, MIT](https://github.com/grymmjack/pixelmon) · [ComfyUI, GPL-3.0](https://github.com/Comfy-Org/ComfyUI)
+
+| Componente | Licença no model card |
+| --- | --- |
+| [SDXL Base 1.0](https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0) | CreativeML Open RAIL++-M |
+| [Pixel Art XL](https://huggingface.co/nerijs/pixel-art-xl) | CreativeML Open RAIL-M |
+| [VAE SDXL compatível com FP16](https://huggingface.co/madebyollin/sdxl-vae-fp16-fix) | MIT |
+| [LCM-LoRA SDXL](https://huggingface.co/latent-consistency/lcm-lora-sdxl) | CreativeML Open RAIL++-M |
+| [IP-Adapter Plus SDXL ViT-H](https://huggingface.co/h94/IP-Adapter) | Apache-2.0 |
+
+A seleção automática usa FP16 em CUDA, SDPA do PyTorch e offload conforme a VRAM disponível na inicialização. O padrão na RTX 3050 de 4 GiB é offload sequencial com VAE em tiles e tela de 768 px. Use `sampler="lcm"` para gerar alternativas em oito passos ou Euler para um passe de 25 passos. Inpainting usa o UNet pré-treinado compatível e recompõe os pixels originais fora da máscara.
+
+Consulte `.env.example` para selecionar CUDA ou CPU, ajustar offload, resolução nativa e threads. Se CUDA não estiver visível, o fallback usa CPU e pode levar vários minutos por sprite. Use `PIXEL_ART_XL_DEVICE=cuda` para exigir a GPU. Em caso de VRAM insuficiente, feche aplicações que utilizam GPU e experimente `PIXEL_ART_XL_NATIVE_RESOLUTION=640` ou `512` com offload sequencial. Se o PyTorch instalado for CPU-only em um WSL que reconhece a GPU, rode `PIXEL_ART_XL_TORCH_BACKEND=cu128 ./install.sh`. [Otimização de memória no Diffusers](https://huggingface.co/docs/diffusers/optimization/memory) · [IP-Adapter no Diffusers](https://huggingface.co/docs/diffusers/en/using-diffusers/ip_adapter)
+
+## Validação
+
+Veja o [relatório da validação local](pipelines/VALIDATION.md) com as folhas, medições e a seleção revisada.
+
+Execute `./test.sh --art` para gerar quatro alternativas para guerreiro, mago, criatura, espada, árvore e construção. Cada alternativa guarda o original e duas versões finais, de 32×32 e 64×64. O relatório JSON guarda seeds, durações, memória e verificações de paleta e alfa. A folha `comparison.png` mostra todas as alternativas. Se houver PNGs do Pixie, `pixie.png` reúne os resultados legados. Use `--out outputs/nome` para iniciar outro lote e `--category guerreiro --smoke` para uma verificação rápida. `./test.sh --art --refine` reaplica o pós-processamento aos originais salvos. `./test.sh --integration` verifica img2img, máscara, referência, paletas e a importação e a exportação no Aseprite.
+
+## Identidade visual Neurônio e referências
+
+O perfil `profiles/neuronio-identity.json` documenta a coleção selecionada em `game-assets/neuronio-game` e cinco arquivos de personagens na raiz. O inventário separa candidatos PNG pequenos de imagens grandes e documentos Aseprite; documentos são inventariados por cabeçalho, mas seus quadros precisam ser exportados e revisados no Aseprite antes de serem usados como referência. Imagens de folhas não são recortadas automaticamente. O perfil `neuronio` é compatível com as ferramentas antigas.
+
+Use `analyze_sprite_collection` para inspecionar o inventário e `find_sprite_references` para selecionar candidatos por categoria (`character`, `creature`, `building`, `boss`, `icon`, `environment` ou `narrative`). `extract_sprite_palette` mede as cores opacas das referências. `generate_style_consistent_sprite` escolhe referências por categoria ou aceita caminhos PNG explícitos; `generate_sprite_from_reference` aceita referências explícitas; `generate_sprite_variations` usa img2img com o personagem de origem. Os resultados registram referências, paleta, prompts, seed e parâmetros. O modo padrão usa o IP-Adapter local e informa erro se os pesos não estiverem instalados. `mode="img2img"` exige `source` e usa as referências para paleta e direção textual; para manter a pose, ajuste `strength`.
+
+`pixel_perfect_downscale` oferece `nearest`, `dominant` e `grid`, opcionalmente com remoção de fundo e limpeza de pixels isolados. `apply_sprite_palette` aplica cores exatas; `validate_sprite` mede dimensões, alfa, cores, margens e pixels isolados; `compare_sprite_variations` cria uma folha de inspeção. Avalie silhueta, perspectiva e detalhes visualmente: essas métricas não garantem qualidade artística. A limpeza pode apagar detalhes intencionais e fica desligada por padrão.
+
+Para um benchmark reproduzível, com o MCP atualizado em execução:
+
+```bash
+.pixel-workspace/pixel-art-xl-venv/bin/python -m pipelines.style_benchmark --out outputs/benchmark-neuronio --prompt 'compact brave warrior' --category character --seed 19437
+```
+
+O diretório precisa ser novo. O manifesto contém parâmetros, tempos, picos de VRAM, referências e caminhos para originais, reduções, paletas e ampliações. A comparação usa a mesma seed para uma e duas referências. O IP-Adapter precisa estar instalado; nenhum peso é baixado pelo benchmark.
+
+Para preparar um dataset opcional, sem treinamento:
+
+```bash
+.pixel-workspace/pixel-art-xl-venv/bin/python -m pipelines.style_dataset --out outputs/dataset-neuronio
+```
+
+O dataset contém cópias de candidatos PNG, captions iniciais e proveniência; revise seleção, captions e direitos de uso antes de qualquer treinamento. Folhas e documentos Aseprite não são convertidos automaticamente.
+
+### Comparar PixelOE e Nearest Neighbor
+
+Instale a dependência com `mise run setup -- --core` e reinicie o MCP com
+`PIXEL_ART_XL_NATIVE_RESOLUTION=1024`. O PixelOE roda em CPU e mantém a VRAM disponível
+para o SDXL. Em GPUs com 4 GB, inicie com `PIXEL_ART_XL_OFFLOAD=sequential`.
+
+```bash
+mise run benchmark-pixeloe -- --pilot
+mise run benchmark-pixeloe
+```
+
+O piloto usa a primeira seed de cada tema. A execução completa reaproveita o
+progresso e produz 160 PNGs finais em `outputs/benchmark-pixeloe/`. Abra
+`comparison.html` para comparar a escala nativa e a ampliação de 4×. As folhas
+PNG são agrupadas por tema e resolução. O manifesto registra os parâmetros,
+os originais do SDXL, os resultados e as verificações. Para trocar os modelos
+artísticos, passe `--character` e `--creature` com caminhos relativos a
+`game-assets/` e selecione um novo diretório com `--out`.
+# mcp-audio-and-pixel-art
