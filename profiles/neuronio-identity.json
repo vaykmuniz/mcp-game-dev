@@ -1,0 +1,201 @@
+{
+  "version": 1,
+  "name": "neuronio",
+  "scope": [
+    "game-assets/neuronio-game",
+    "game-assets/orange-warrior.aseprite",
+    "game-assets/orange-warrior-walk-sheet.png",
+    "game-assets/minions.aseprite",
+    "game-assets/minions2.aseprite",
+    "game-assets/minions-warrior-walk.aseprite"
+  ],
+  "measured": {
+    "inventory_date": "2026-12-13",
+    "source_files": 99,
+    "png_sprite_candidates": 68,
+    "dominant_canvas": "32x48",
+    "common_opaque_color_counts": [
+      3,
+      4,
+      5,
+      6
+    ]
+  },
+  "observations": {
+    "character": "compact stylized emotional figures, often orange and yellow with dark outlines and red or blue accents; varied head-to-body proportions and poses",
+    "creature": "dark charcoal or blue emotional creatures with red or pale accents and varied silhouettes",
+    "building": "small symbolic towers, plants and structures with flat color groups; orientation varies",
+    "perspective": "mostly front, side and three-quarter views depending on subject; select references for the requested view",
+    "lighting": "simple discrete color blocks; avoid smooth shading",
+    "confidence": "Descriptions come from visual review of a contact sheet; per-sprite viewpoint, outline and lighting vary and require review.",
+    "outline": "dark, predominantly one native pixel in inspected figures, with thicker dark masses in some creatures",
+    "shading": "few discrete flat color areas and small highlights, generally little visible dithering",
+    "clusters": "contiguous color blocks with small intentional isolated details; inspect at native scale",
+    "transparency": "PNG sprites commonly use transparent padding; margins and occupancy vary by image"
+  },
+  "positive": "pixel art game sprite, low resolution, hand-placed pixels, intentional flat color clusters, readable silhouette, limited palette, hard pixel edges, selective dark outlines, block shading, isolated single game asset",
+  "negative": "photorealistic, smooth gradients, antialiasing, blurry edges, vector art, 3d render, subpixel details, painterly rendering, excessive colors, background scenery, text, watermark, sprite sheet, multiple subjects",
+  "category_summary": {
+    "character": {
+      "candidates": 16,
+      "palette": [
+        "#000000",
+        "#ac3232",
+        "#df7126",
+        "#fbf236",
+        "#323c39",
+        "#cbdbfc",
+        "#5b6ee1",
+        "#eec39a",
+        "#222034",
+        "#524b24",
+        "#ffffff",
+        "#99e550"
+      ],
+      "sources": [
+        "neuronio-game/minions/alegria.png",
+        "neuronio-game/minions/alivio.png",
+        "neuronio-game/minions/amor.png",
+        "neuronio-game/minions/coelho.png",
+        "neuronio-game/minions/coragem.png",
+        "neuronio-game/minions/desejo.png",
+        "neuronio-game/minions/empatia.png",
+        "neuronio-game/minions/esperança.png",
+        "neuronio-game/minions/foco.png",
+        "neuronio-game/minions/lucidez.png",
+        "neuronio-game/minions/mindtrap.png",
+        "neuronio-game/minions/mini_coelho.png",
+        "neuronio-game/minions/otimismo.png",
+        "neuronio-game/minions/sabedoria.png",
+        "neuronio-game/minions/tartaruga-old.png",
+        "neuronio-game/minions/tartaruga.png"
+      ]
+    },
+    "creature": {
+      "candidates": 17,
+      "palette": [
+        "#000000",
+        "#323c39",
+        "#222034",
+        "#cbdbfc",
+        "#ac3232",
+        "#3f3f74",
+        "#639bff",
+        "#df7126",
+        "#306082",
+        "#fbf236",
+        "#4b692f",
+        "#ffffff",
+        "#4b1818"
+      ],
+      "sources": [
+        "neuronio-game/enemy/amargura.png",
+        "neuronio-game/enemy/ansiedade.png",
+        "neuronio-game/enemy/apatia.png",
+        "neuronio-game/enemy/bat.png",
+        "neuronio-game/enemy/building/arvore.png",
+        "neuronio-game/enemy/building/debt.png",
+        "neuronio-game/enemy/desconforto.png",
+        "neuronio-game/enemy/frustração.png",
+        "neuronio-game/enemy/imaturidade.png",
+        "neuronio-game/enemy/inveja.png",
+        "neuronio-game/enemy/nojo.png",
+        "neuronio-game/enemy/npc-evil.png",
+        "neuronio-game/enemy/old_inveja.png",
+        "neuronio-game/enemy/paranoia.png",
+        "neuronio-game/enemy/trauma.png",
+        "neuronio-game/enemy/tristeza.png",
+        "neuronio-game/enemy/vergonha.png"
+      ]
+    },
+    "building": {
+      "candidates": 11,
+      "palette": [
+        "#ac3232",
+        "#df7126",
+        "#000000",
+        "#4b692f",
+        "#fbf236",
+        "#5b6ee1",
+        "#323c39",
+        "#6abe30",
+        "#3f3f74",
+        "#cbdbfc",
+        "#222034"
+      ],
+      "sources": [
+        "neuronio-game/torres/atencao.png",
+        "neuronio-game/torres/base-neuronio.png",
+        "neuronio-game/torres/base.png",
+        "neuronio-game/torres/base_raiz.png",
+        "neuronio-game/torres/brainstorm.png",
+        "neuronio-game/torres/garden-wall.png",
+        "neuronio-game/torres/goiabeira.png",
+        "neuronio-game/torres/liberdade.png",
+        "neuronio-game/torres/percepcao.png",
+        "neuronio-game/torres/piramide.png",
+        "neuronio-game/torres/solar-panel.png"
+      ]
+    },
+    "boss": {
+      "candidates": 3,
+      "palette": [
+        "#000000",
+        "#222034",
+        "#323c39",
+        "#ac3232",
+        "#df7126",
+        "#fbf236",
+        "#ffffff"
+      ],
+      "sources": [
+        "neuronio-game/boss/ego.png",
+        "neuronio-game/boss/fabrica.png",
+        "neuronio-game/boss/torre.png"
+      ]
+    },
+    "icon": {
+      "candidates": 19,
+      "palette": [
+        "#000000",
+        "#fbf236",
+        "#df7126",
+        "#5b6ee1",
+        "#ac3232",
+        "#3f3f74"
+      ],
+      "sources": [
+        "neuronio-game/icons/arrow-circle.png",
+        "neuronio-game/icons/circle.png",
+        "neuronio-game/icons/coin.png",
+        "neuronio-game/icons/deck.png",
+        "neuronio-game/icons/easy-enemy.png",
+        "neuronio-game/icons/encounters/event.png",
+        "neuronio-game/icons/encounters/improve.png",
+        "neuronio-game/icons/encounters/rupture.png",
+        "neuronio-game/icons/encounters/town.png",
+        "neuronio-game/icons/espada.png",
+        "neuronio-game/icons/exp.png",
+        "neuronio-game/icons/fagulha.png",
+        "neuronio-game/icons/losangu.png",
+        "neuronio-game/icons/medium-enemy.png",
+        "neuronio-game/icons/new-skill.png",
+        "neuronio-game/icons/npc.png",
+        "neuronio-game/icons/shop.png",
+        "neuronio-game/icons/spot.png",
+        "neuronio-game/icons/tocha.png"
+      ]
+    },
+    "environment": {
+      "candidates": 1,
+      "palette": [
+        "#222034",
+        "#323c39",
+        "#000000"
+      ],
+      "sources": [
+        "neuronio-game/map/walls.png"
+      ]
+    }
+  }
+}

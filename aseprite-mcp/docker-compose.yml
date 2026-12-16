@@ -1,0 +1,20 @@
+services:
+  aseprite-mcp:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: aseprite-mcp:latest
+    container_name: aseprite-mcp-server
+    restart: unless-stopped
+    environment:
+      MCP_TRANSPORT: streamable-http
+      ASEPRITE_MCP_HOST: 0.0.0.0
+      ASEPRITE_MCP_ASSET_DIR: /workspace
+      ASEPRITE_PATH: ${ASEPRITE_DOCKER_PATH:-}
+    ports:
+      - "127.0.0.1:8765:8765"
+    volumes:
+      - ../game-assets:/workspace
+    env_file:
+      - path: .env
+        required: false

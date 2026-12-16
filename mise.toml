@@ -1,0 +1,28 @@
+[tasks.setup]
+description = "Install Pixel Art XL and local 16-bit audio synthesizer"
+run = "bash ./orchestration/services.sh setup"
+
+[tasks.up]
+description = "Start Aseprite, Pixel Art XL and local audio MCPs"
+run = "bash ./orchestration/services.sh up"
+
+[tasks.status]
+description = "Check Pixel Art XL MCP and discover its tools"
+run = "bash ./test.sh"
+
+[tasks.down]
+description = "Stop Pixel Art XL and local audio MCPs"
+run = "bash ./orchestration/services.sh down"
+
+[tasks.test]
+description = "Verify the running MCPs or run real inference with --art"
+run = "bash ./test.sh"
+
+[tasks.validate-art]
+description = "Generate the 32x32 and 64x64 artistic validation contact sheet"
+run = "bash ./test.sh --art"
+
+[tasks.benchmark-pixeloe]
+description = "Compare SDXL sprite pipelines and produce a review sheet"
+run = ".pixel-workspace/pixel-art-xl-venv/bin/python -m pipelines.pixeloe_benchmark"
+

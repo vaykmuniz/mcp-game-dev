@@ -1,5 +1,13 @@
 # Pixel Art XL e Aseprite
 
+Este repositório reúne integrações e ferramentas para criação de assets de jogos. Ele incorpora trabalho baseado nestes projetos upstream:
+
+- [Aseprite MCP](https://github.com/diivi/aseprite-mcp), integrado em `aseprite-mcp/`.
+- [Pixie](https://github.com/EmilioSchwaiger/Pixie), mantido em `pixie/`.
+- [Stable Audio 3](https://github.com/Stability-AI/stable-audio-3), incluído em `stable-audio-3/`.
+
+As alterações e integrações específicas deste workspace estão documentadas neste README e em [PIXEL_ART.md](PIXEL_ART.md). Consulte as licenças e avisos de cada projeto nos respectivos diretórios.
+
 O Pixel Art XL gera e modifica sprites localmente no WSL2. O Aseprite Steam, chamado pelo MCP nativo, edita pixels, paletas, layers e frames e salva os arquivos finais. Os dois serviços usam `game-assets/` como raiz dos caminhos. O servidor de geração escuta em `http://127.0.0.1:8766/mcp`. O Aseprite usa `http://127.0.0.1:8765/mcp`.
 
 ## Instalação e inicialização
@@ -79,8 +87,42 @@ As dimensões de geração final são 16, 32, 48, 64 ou 128 pixels por eixo. Cad
 | `remove_background` | Limpa fundo plano conectado à borda. Aceita cor e tolerância explícitas, e mantém transparência RGBA. |
 | `view_sprite` | Retorna conteúdo MIME PNG e permite zoom inteiro com `scale`. |
 | `get_model_info` | Mostra opções de hardware, modelos efetivamente carregados e memória do processo e da GPU. Os resultados de geração incluem duração de inferência e pico alocado pelo PyTorch. |
+| `generate_artistic_sprite` | Perfil artístico com 64×64 padrão, composição triada e inferência nativa 1024×1024; mantém `nearest` como redução padrão. |
+| `experimental_artistic_finish` | Acabamento Adaptive Color Ramps + Spatial Pixel Clustering em 64×64; perfis `strict`, `classic`, `detailed`, alpha mask e métricas em OKLab. |
+| `list_generation_profiles` | Lista o perfil recomendado e os perfis legados sem substituí-los. |
+| `screen_artistic_sprite` | Sinaliza dimensão, alfa, margens, ocupação, contraste e componentes para revisão. |
 
 Por exemplo, envie `{"prompt":"full-body knight in vivid orange armor","profile":"medieval","width":32,"height":32,"count":4}` a `generate_variations`. Com a mesma seed e configuração, as dimensões 32×32 e 64×64 quadradas usam a mesma tela SDXL. O mesmo original pode alimentar as duas resoluções finais.
+
+### Perfil artístico 64×64
+
+Para personagens e criaturas, a skill usa `generate_artistic_sprite` com `profile="diagnostic-benchmark-128"`, que mantém o nome histórico e agora aplica 64×64 como dimensão final. A inferência nativa permanece em 1024×1024. O perfil usa transparência, Euler, 40 passos, guidance 5.5 e Pixel Art XL LoRA 1.1, com prompts para silhuetas legíveis e clusters coerentes, sem microtextura ou ruído. `reduction_method` mantém `nearest` como padrão; `pixeloe` e `contour` são alternativas comparativas e não se tornam padrão sem aprovação visual. É possível substituir largura/altura, passos, guidance, LoRA, sampler, paleta e referência. As resoluções 32×32 e 128×128 continuam disponíveis.
+
+O acabamento artístico `experimental_artistic_finish` identifica famílias cromáticas por OKLab, cria rampas de sombra/base/luz e aplica Spatial Pixel Clustering em componentes conectados, protegendo contornos e detalhes junto à silhueta. Perfis `strict`, `classic` e `detailed` controlam orçamento e tons por família. Fundos conectados são removidos antes da paleta quando a imagem opaca tem matte uniforme; para fundo complexo, passe `alpha_mask`. Pixels transparentes são excluídos. Não há dithering ou antialiasing. O benchmark sem inferência usa sprites de `game-assets/neuronio-game/`; galerias e métricas ficam em `outputs/adaptive-color-ramps-spatial/`. Revisão estética humana continua necessária.
+
+Resultados que falham na triagem são guardados em `outputs/diagnostics/artistic-candidates/` e não recebem caminho de publicação. Os aceitos são salvos em `outputs/`; a integração Aseprite trabalha em cópias `.aseprite` e exporta PNG/spritesheet em escala 1, mantendo cada quadro 128×128 para o Godot. Não reduza a arte para controlar seu tamanho visual no jogo.
+
+`outputs/benchmark-pixeloe/` é referência de acabamento (clusters, contorno, sombreamento e paleta), não de composição: algumas folhas A/B contêm múltiplas figuras cortadas. Não use a folha diretamente como referência IP-Adapter. Examine os PNGs individuais em `game-assets/neuronio-game/` antes de selecionar uma referência de sujeito.
+
+O perfil é candidato experimental. As ferramentas antigas e os perfis de produção permanecem disponíveis; a skill seleciona explicitamente o novo endpoint para personagens e criaturas, sem alterar os defaults das ferramentas legadas.
+
+#### Executar e verificar a MCP atualizada
+
+O benchmark requer resolução nativa 1024. Na GPU de 4 GiB, inicie com offload sequencial e VAE tiling:
+
+```bash
+PIXEL_ART_XL_DEVICE=cuda PIXEL_ART_XL_OFFLOAD=sequential PIXEL_ART_XL_NATIVE_RESOLUTION=1024 ./start.sh
+```
+
+`PIXEL_ART_XL_ATTENTION_SLICING=1` habilita slicing como opção de recuperação se offload sequencial e VAE tiling ainda atingirem OOM; isso pode reduzir a velocidade. Não reduza a resolução antes de verificar essas opções. Para reiniciar a instância do workspace, confirme primeiro que `.pixel-workspace/pixel-art-xl.pid` aponta para o serviço deste projeto; então pare essa instância e inicie-a novamente com o comando acima. Não encerre PID de outro serviço/agente.
+
+Rode `./test.sh --aseprite` para confirmar os handshakes. O teste de aceitação usa três chamadas sequenciais reais à MCP Pixel Art XL, seguido de importação/preview/exportação pela MCP Aseprite:
+
+```bash
+.pixel-workspace/pixel-art-xl-venv/bin/python -m pipelines.artistic_mcp_acceptance --out outputs/diagnostics/artistic-mcp-e2e
+```
+
+No Codex oficial, registre os endpoints com `codex mcp add pixel-art-xl --url http://127.0.0.1:8766/mcp` e `codex mcp add aseprite --url http://127.0.0.1:8765/mcp`; confirme com `codex mcp list` e reabra a sessão para atualizar ferramentas. Em outra instalação local do Codex, repita esses registros no `config.toml` daquela instalação, ou use overrides por sessão: `codex -c 'mcp_servers.pixel-art-xl.url="http://127.0.0.1:8766/mcp"' -c 'mcp_servers.aseprite.url="http://127.0.0.1:8765/mcp"'`. As skills ficam em `.agents/skills/`; abra uma nova sessão depois de atualizá-las.
 
 ### Perfis de projeto
 
@@ -116,7 +158,7 @@ O perfil `profiles/neuronio-identity.json` documenta a coleção selecionada em 
 
 Use `analyze_sprite_collection` para inspecionar o inventário e `find_sprite_references` para selecionar candidatos por categoria (`character`, `creature`, `building`, `boss`, `icon`, `environment` ou `narrative`). `extract_sprite_palette` mede as cores opacas das referências. `generate_style_consistent_sprite` escolhe referências por categoria ou aceita caminhos PNG explícitos; `generate_sprite_from_reference` aceita referências explícitas; `generate_sprite_variations` usa img2img com o personagem de origem. Os resultados registram referências, paleta, prompts, seed e parâmetros. O modo padrão usa o IP-Adapter local e informa erro se os pesos não estiverem instalados. `mode="img2img"` exige `source` e usa as referências para paleta e direção textual; para manter a pose, ajuste `strength`.
 
-`pixel_perfect_downscale` oferece `nearest`, `dominant` e `grid`, opcionalmente com remoção de fundo e limpeza de pixels isolados. `apply_sprite_palette` aplica cores exatas; `validate_sprite` mede dimensões, alfa, cores, margens e pixels isolados; `compare_sprite_variations` cria uma folha de inspeção. Avalie silhueta, perspectiva e detalhes visualmente: essas métricas não garantem qualidade artística. A limpeza pode apagar detalhes intencionais e fica desligada por padrão.
+`pixel_perfect_downscale` oferece `nearest`, `contour`, `dominant`, `grid` e `pixeloe`, opcionalmente com remoção de fundo e limpeza de pixels isolados. `contour` reduz por maioria de cores em cada célula e mantém o alfa amostrado por nearest; `apply_sprite_palette` aplica cores exatas; `validate_sprite` mede dimensões, alfa, cores, margens e pixels isolados; `compare_sprite_variations` cria uma folha de inspeção. Avalie silhueta, perspectiva e detalhes visualmente: essas métricas não garantem qualidade artística. A limpeza pode apagar detalhes intencionais e fica desligada por padrão.
 
 Para um benchmark reproduzível, com o MCP atualizado em execução:
 
@@ -149,7 +191,10 @@ O piloto usa a primeira seed de cada tema. A execução completa reaproveita o
 progresso e produz 160 PNGs finais em `outputs/benchmark-pixeloe/`. Abra
 `comparison.html` para comparar a escala nativa e a ampliação de 4×. As folhas
 PNG são agrupadas por tema e resolução. O manifesto registra os parâmetros,
-os originais do SDXL, os resultados e as verificações. Para trocar os modelos
+os originais do SDXL, os resultados e as verificações. O acabamento usa uma
+máscara comum para comparar Nearest Neighbor e PixelOE. Se a remoção de branco
+deixar quase toda a imagem intacta, o benchmark também testa a cor das bordas.
+Para trocar os modelos
 artísticos, passe `--character` e `--creature` com caminhos relativos a
 `game-assets/` e selecione um novo diretório com `--out`.
 # mcp-audio-and-pixel-art

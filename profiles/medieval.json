@@ -1,0 +1,14 @@
+{
+  "palette": ["171322", "292138", "433851", "5c5269", "807284", "b4a3aa", "f0e2cf", "451d36", "702940", "a94647", "bc542f", "ed803b", "ffb658", "ffe099", "35234f", "543a76", "77549c", "a27ec7", "244241", "38654f", "5e8f5a", "a3bd71", "4e3029", "77503b", "a8724d", "c7a078", "374d62", "58738e", "89a4b2", "c1d2d4"],
+  "width": 64,
+  "height": 64,
+  "perspective": "slight three-quarter front view",
+  "lighting": "warm upper-left light, cool shadows",
+  "proportions": "simplified, readable proportions",
+  "reference_images": [],
+  "prompt": "single isolated pixel art game sprite, centered, full silhouette, deliberate bold pixel clusters, small number of flat colors, on a pure white background",
+  "negative_prompt": "photo, 3D render, smooth gradients, text, watermark, vignette, floor, cast shadow, busy scene, duplicates, cropped",
+  "lora_strength": 1.2,
+  "reference_strength": 0.5,
+  "seeds": [19437, 31059, 58103, 71231]
+}

@@ -1,0 +1,381 @@
+"""A resident SDXL model with shared generation, img2img, and inpaint components."""
+from dataclasses import asdict, dataclass
+import logging
+import os
+from pathlib import Path
+import secrets
+import threading
+from time import perf_counter
+
+import psutil
+from PIL import Image, ImageOps
+
+from orchestration.gpu import acquire_gpu
+
+from .images import asset_path, finish, palette_colors, read_image, save
+from .profiles import load_profile
+from .weights import BASE, ENCODER, IP, IP_FILE, LCM, LCM_FILE, PIXEL, PIXEL_FILE, VAE, VAE_FILE, VARIANT, model_path
+
+GIB = 2**30
+LOG = logging.getLogger("pixel-art-xl")
+
+
+@dataclass(frozen=True)
+class Settings:
+    device: str
+    gpu: str | None
+    vram_bytes: int | None
+    cuda_version: str | None
+    ram_bytes: int
+    dtype: str
+    offload: str
+    native_resolution: int
+    cpu_threads: int
+
+
+def detect():
+    import torch
+
+    device = os.getenv("PIXEL_ART_XL_DEVICE", "auto")
+    if device not in {"auto", "cuda", "cpu"}:
+        raise ValueError("PIXEL_ART_XL_DEVICE must be auto, cuda or cpu.")
+    cuda = device != "cpu" and torch.cuda.is_available()
+    if device == "cuda" and not cuda:
+        raise RuntimeError("CUDA requested but unavailable. Check /dev/dxg and the PyTorch build.")
+    memory = torch.cuda.mem_get_info() if cuda else None
+    free, total = memory or (0, 0)
+    ram = psutil.virtual_memory().total
+    dtype = "float16" if cuda else "float32"
+    # Small WSL guests cannot fit full FP32 SDXL in RAM. FP16 runs on modern PyTorch CPUs,
+    # though it does not offer CUDA throughput, and attention is bounded by a smaller canvas.
+    if not cuda and ram < 16 * GIB:
+        dtype = "float16"
+    default = "none" if not cuda or free >= 12 * GIB else "model" if free >= 7 * GIB else "sequential"
+    offload = os.getenv("PIXEL_ART_XL_OFFLOAD", "auto")
+    offload = default if offload == "auto" else offload
+    if offload not in {"none", "model", "sequential"} or (not cuda and offload != "none"):
+        raise ValueError("Offload must be auto, none, model or sequential. CUDA is required for offload.")
+    resolution = int(os.getenv("PIXEL_ART_XL_NATIVE_RESOLUTION", "0") or "0")
+    resolution = resolution or (1024 if cuda and total >= 8 * GIB else 768 if cuda else 512)
+    if resolution not in {512, 640, 768, 896, 1024}:
+        raise ValueError("Native resolution must be 512, 640, 768, 896 or 1024.")
+    threads = int(os.getenv("PIXEL_ART_XL_CPU_THREADS", "4"))
+    if threads < 1:
+        raise ValueError("CPU threads must be positive.")
+    return Settings(
+        device="cuda" if cuda else "cpu", gpu=torch.cuda.get_device_name() if cuda else None,
+        vram_bytes=total if cuda else None, cuda_version=torch.version.cuda,
+        ram_bytes=ram, dtype=dtype, offload=offload, native_resolution=resolution, cpu_threads=threads,
+    )
+
+
+class Engine:
+    def __init__(self):
+        self.lock = threading.RLock()
+        self.settings = None
+        self.gpu_lease = None
+        self.base = self.img2img = self.inpaint = None
+        self.reference_loaded = False
+        self.neutral_embeds = None
+        self.scheduler_config = None
+
+    def _hardware(self):
+        if self.settings is None:
+            self.settings = detect()
+        return self.settings
+
+    def _configure_device(self):
+        settings = self._hardware()
+        if settings.offload == "sequential":
+            # Sequential hooks work across shared components and support each SDXL task.
+            self.base.enable_sequential_cpu_offload()
+        elif settings.offload == "model":
+            # Model hooks depend on task-specific execution order. Install before each task.
+            return
+        else:
+            self.base.to(settings.device)
+
+    def _make_wrappers(self):
+        from diffusers import AutoPipelineForImage2Image, AutoPipelineForInpainting
+
+        self.img2img = AutoPipelineForImage2Image.from_pipe(self.base)
+        self.inpaint = AutoPipelineForInpainting.from_pipe(self.base)
+
+    def _load(self):
+        import torch
+        from diffusers import AutoencoderKL, StableDiffusionXLPipeline
+
+        if self.base is not None:
+            return
+        settings = self._hardware()
+        torch.set_num_threads(settings.cpu_threads)
+        if settings.device == "cpu":
+            LOG.warning("CUDA unavailable or CPU selected. SDXL inference can take several minutes per sprite.")
+        requirements = [(BASE, "model_index.json"), (PIXEL, PIXEL_FILE), (LCM, LCM_FILE), (VAE, VAE_FILE)]
+        missing = [repo for repo, file in requirements if not (model_path(repo) / file).exists()]
+        if missing:
+            raise RuntimeError(f"Missing model weights for {', '.join(missing)}. Run ./install.sh.")
+        if settings.device == "cuda" and self.gpu_lease is None:
+            self.gpu_lease = acquire_gpu(wait=True)
+        dtype = getattr(torch, settings.dtype)
+        vae = AutoencoderKL.from_pretrained(
+            model_path(VAE), torch_dtype=dtype, use_safetensors=True, local_files_only=True,
+        )
+        base = StableDiffusionXLPipeline.from_pretrained(
+            model_path(BASE), variant=VARIANT, vae=vae, torch_dtype=dtype,
+            use_safetensors=True, local_files_only=True, add_watermarker=False,
+        )
+        base.load_lora_weights(model_path(PIXEL), weight_name=PIXEL_FILE, adapter_name="pixel")
+        base.load_lora_weights(model_path(LCM), weight_name=LCM_FILE, adapter_name="lcm")
+        if settings.offload != "none":
+            base.enable_vae_tiling()
+        self.scheduler_config = base.scheduler.config
+        self.base = base
+        try:
+            self._make_wrappers()
+            self._configure_device()
+        except Exception:
+            self.base = self.img2img = self.inpaint = None
+            raise
+
+    def _reference_ready(self):
+        return all((model_path(IP) / file).is_file()
+                   for file in (IP_FILE, f"{ENCODER}/config.json", f"{ENCODER}/model.safetensors"))
+
+    def _load_reference(self):
+        from transformers import CLIPImageProcessor, CLIPVisionModelWithProjection
+
+        if self.reference_loaded:
+            return
+        if not self._reference_ready():
+            raise RuntimeError("Install the matching SDXL IP-Adapter with ./install.sh --reference-only.")
+        settings = self._hardware()
+        self.base.remove_all_hooks()
+        try:
+            encoder = CLIPVisionModelWithProjection.from_pretrained(
+                model_path(IP) / ENCODER, torch_dtype=self.base.unet.dtype,
+                use_safetensors=True, local_files_only=True,
+            )
+            subfolder, filename = IP_FILE.rsplit("/", 1)
+            self.base.load_ip_adapter(
+                model_path(IP), subfolder=subfolder, weight_name=filename, image_encoder_folder=None,
+            )
+            self.base.register_modules(image_encoder=encoder, feature_extractor=CLIPImageProcessor())
+            self._make_wrappers()
+            self.reference_loaded = True
+        finally:
+            self._configure_device()
+            if settings.offload == "model" and self.reference_loaded:
+                self.base.enable_model_cpu_offload()
+
+    def info(self):
+        import torch
+
+        settings = self._hardware()
+        memory = psutil.virtual_memory()
+        result = {
+            **asdict(settings),
+            "ram_available_bytes": memory.available,
+            "process_rss_bytes": psutil.Process().memory_info().rss,
+            "configured_models": [BASE, PIXEL, LCM, VAE, IP],
+            "loaded_models": ([BASE, PIXEL, LCM, VAE] if self.base is not None else [])
+                             + ([IP] if self.reference_loaded else []),
+            "reference_weights_available": self._reference_ready(),
+            "capabilities": {
+                "text_to_image": True, "image_to_image": True, "inpaint": "SDXL base 4-channel masked latents",
+                "image_reference": "SDXL IP-Adapter Plus ViT-H" if self._reference_ready() else None,
+                "exact_mask_compositing": True, "cpu_fallback": "several minutes per sprite on many CPUs",
+            },
+        }
+        if settings.device == "cuda":
+            result["vram_free_bytes"], _ = torch.cuda.mem_get_info()
+            result["vram_allocated_bytes"] = torch.cuda.memory_allocated()
+            result["vram_reserved_bytes"] = torch.cuda.memory_reserved()
+        return result
+
+    def _reference_args(self, pipe, references, scale, guidance):
+        if not self.reference_loaded:
+            return {}
+        pipe.set_ip_adapter_scale(scale if references else 0.0)
+        if references:
+            images = [ImageOps.pad(_flatten(image), (224, 224), color="white") for image in references]
+            embeds = pipe.prepare_ip_adapter_image_embeds(
+                [images], None, pipe._execution_device, 1, guidance > 1,
+            )
+            shape = embeds[0][:1, :1].shape
+            self.neutral_embeds = [embeds[0].detach().cpu().new_zeros(shape)]
+        elif self.neutral_embeds is not None:
+            embeds = [value.repeat(2 if guidance > 1 else 1, 1, 1, 1).to(pipe._execution_device)
+                      for value in self.neutral_embeds]
+        else:
+            # The first real reference can fail before its shape is cached. A zero-scale
+            # embedding still needs the dimensions defined by the adapter's vision encoder.
+            config = pipe.image_encoder.config
+            import torch
+            embeds = [torch.zeros(
+                (2 if guidance > 1 else 1, 1, (config.image_size // config.patch_size)**2 + 1, config.hidden_size),
+                dtype=pipe.unet.dtype, device=pipe._execution_device,
+            )]
+        return {"ip_adapter_image_embeds": embeds}
+
+    def _infer(self, prompt, negative, dimensions, seed, steps, guidance, lora_strength,
+               sampler, init, mask, strength, references, reference_strength):
+        import torch
+        from diffusers import EulerDiscreteScheduler, LCMScheduler
+
+        self._load()
+        if references:
+            self._load_reference()
+        settings = self._hardware()
+        pipe = self.inpaint if mask is not None else self.img2img if init is not None else self.base
+        if settings.offload == "model":
+            # Keep shared components but rebuild the offload sequence when switching pipeline.
+            for wrapper in (self.base, self.img2img, self.inpaint):
+                wrapper.remove_all_hooks()
+            pipe.enable_model_cpu_offload()
+        scheduler = LCMScheduler if sampler == "lcm" else EulerDiscreteScheduler
+        pipe.scheduler = scheduler.from_config(self.scheduler_config)
+        if lora_strength == 0 and sampler == "euler":
+            pipe.disable_lora()
+        else:
+            pipe.enable_lora()
+            pipe.set_adapters(["pixel", "lcm"], adapter_weights=[lora_strength, 1.0 if sampler == "lcm" else 0.0])
+        args = dict(
+            prompt=prompt, negative_prompt=negative, width=dimensions[0], height=dimensions[1],
+            num_inference_steps=steps, guidance_scale=guidance, generator=torch.Generator().manual_seed(seed),
+        )
+        if init is not None:
+            args.update(image=init, strength=strength)
+        if mask is not None:
+            args["mask_image"] = mask
+        if settings.device == "cuda":
+            torch.cuda.reset_peak_memory_stats()
+        start = perf_counter()
+        try:
+            with torch.no_grad():
+                args.update(self._reference_args(pipe, references, reference_strength, guidance))
+                image = pipe(**args).images[0]
+        except torch.OutOfMemoryError:
+            if settings.device == "cuda":
+                torch.cuda.empty_cache()
+            raise
+        elapsed = perf_counter() - start
+        peak = torch.cuda.max_memory_allocated() if settings.device == "cuda" else None
+        reserved = torch.cuda.max_memory_reserved() if settings.device == "cuda" else None
+        return image, round(elapsed, 2), peak, reserved
+
+    def render(self, prompt, *, negative_prompt=None, width=None, height=None, palette=None,
+               reference_image=None, seed=None, steps=None, guidance_scale=None, lora_strength=None,
+               output_path=None, profile=None, sampler="euler", transparent=True, source=None,
+               mask_image=None, strength=0.5, reference_strength=None, count=1, reference_images=None):
+        if not prompt.strip():
+            raise ValueError("Describe the requested sprite or edit.")
+        config = load_profile(profile)
+        colors = palette_colors(palette if palette is not None else config.palette)
+        init = read_image(source) if source else None
+        mask = _mask(mask_image, init) if mask_image else None
+        if mask is not None:
+            width, height = init.size
+        else:
+            width = width if width is not None else config.width
+            height = height if height is not None else config.height
+        targets = [_variant_name(output_path, index) if count > 1 else output_path
+                   for index in range(1, count + 1)]
+        for target in targets:
+            if target is not None:
+                path = asset_path(target)
+                sibling = asset_path(_suffix(target, ".original"))
+                if path.suffix.lower() != ".png" or path.exists() or sibling.exists():
+                    raise ValueError(f"Choose a new .png output path with no existing .original.png sibling: {target}")
+        if reference_image and reference_images:
+            raise ValueError("Supply reference_image or reference_images, not both.")
+        names = reference_images if reference_images is not None else ([reference_image] if reference_image else config.reference_images)
+        references = [read_image(name) for name in names]
+        chosen_steps = steps if steps is not None else (8 if sampler == "lcm" else 25)
+        guidance = guidance_scale if guidance_scale is not None else (1.5 if sampler == "lcm" else 5.5)
+        if init is not None and int(chosen_steps * strength) < 1:
+            raise ValueError("Increase steps or strength so image-to-image can take at least one step.")
+        strength_ref = reference_strength if reference_strength is not None else config.reference_strength
+        lora = lora_strength if lora_strength is not None else config.lora_strength
+        style = ", ".join(part for part in (prompt.strip(), config.prompt, config.perspective,
+                                              config.lighting, config.proportions) if part)
+        negative = ", ".join(part for part in (config.negative_prompt, negative_prompt) if part)
+        seeds = _pick_seeds(seed, config.seeds, count)
+        settings = self._hardware()
+        dims = _dimensions(init.size if init else (width, height), settings.native_resolution)
+        prepared, crop = _prepare(_flatten(init), dims) if init else (None, None)
+        latent_mask = _prepare(mask, dims)[0] if mask is not None else None
+
+        results = []
+        with self.lock:
+            for chosen_seed, target in zip(seeds, targets):
+                image, seconds, peak, reserved = self._infer(
+                    style, negative, dims, chosen_seed, chosen_steps, guidance, lora, sampler,
+                    prepared, latent_mask, strength, references, strength_ref,
+                )
+                raw_name = _suffix(target, ".original") if target else None
+                original = save(image, raw_name, "original")
+                final_source = image.crop(crop) if crop else image
+                finished, grid = finish(final_source, width, height, colors, transparent)
+                if mask is not None:
+                    finished = Image.composite(finished, init, mask)
+                results.append({
+                    "path": save(finished, target, "sprite"), "width": width, "height": height,
+                    "grid": grid, "original_path": original, "seed": chosen_seed,
+                    "native_width": dims[0], "native_height": dims[1],
+                    "seconds": seconds, "peak_vram_bytes": peak, "peak_reserved_vram_bytes": reserved,
+                    "steps": chosen_steps, "guidance_scale": guidance, "lora_strength": lora,
+                    "sampler": sampler, "device": settings.device,
+                    "prompt": style, "negative_prompt": negative, "references": names,
+                    "reference_strength": strength_ref if names else None, "source": source,
+                    "strength": strength if source else None,
+                })
+        return results
+
+
+def _suffix(name, suffix):
+    path = Path(name)
+    return str(path.with_name(f"{path.stem}{suffix}.png"))
+
+
+def _variant_name(name, index):
+    return _suffix(name, f"-{index:02d}-sprite") if name else None
+
+
+def _pick_seeds(seed, seeds, count):
+    limit = 2**53
+    if seed is not None:
+        return [(seed + index) % limit for index in range(count)]
+    return [seeds[index] if index < len(seeds) else secrets.randbits(53) for index in range(count)]
+
+
+def _dimensions(size, resolution):
+    ratio = max(size)
+    return tuple(max(512, round((side * resolution / ratio) / 64) * 64) for side in size)
+
+
+def _flatten(image):
+    white = Image.new("RGBA", image.size, "white")
+    white.alpha_composite(image.convert("RGBA"))
+    return white.convert("RGB")
+
+
+def _prepare(image, dimensions):
+    target = ImageOps.contain(image, dimensions, Image.Resampling.NEAREST)
+    left = (dimensions[0] - target.width) // 2
+    top = (dimensions[1] - target.height) // 2
+    canvas = Image.new(image.mode, dimensions, 0 if image.mode == "L" else "white")
+    canvas.paste(target, (left, top))
+    return canvas, (left, top, left + target.width, top + target.height)
+
+
+def _mask(name, sprite):
+    mask = read_image(name)
+    if sprite is None or mask.size != sprite.size:
+        raise ValueError("Mask and sprite must have identical dimensions.")
+    alpha = mask.getchannel("A")
+    mask = alpha if alpha.getextrema()[0] < 255 else mask.convert("L")
+    mask = mask.point(lambda value: 255 if value >= 128 else 0)
+    if mask.getbbox() is None:
+        raise ValueError("Mask has no selected pixels.")
+    return mask
