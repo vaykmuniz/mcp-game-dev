@@ -1,16 +1,18 @@
-# Pixel Art XL e Aseprite
+# MCPs locais para assets de jogos
 
-Este repositório reúne integrações e ferramentas para criação de assets de jogos. Ele incorpora trabalho baseado nestes projetos upstream:
+Este workspace reúne ferramentas locais para criar sprites, editar arquivos no Aseprite, gerar efeitos e sintetizar áudio. O guia de pixel art e o estado atual do guerreiro estão em [PIXEL_ART.md](PIXEL_ART.md).
+
+Projetos upstream incluídos:
 
 - [Aseprite MCP](https://github.com/diivi/aseprite-mcp), integrado em `aseprite-mcp/`.
 - [Pixie](https://github.com/EmilioSchwaiger/Pixie), mantido em `pixie/`.
 - [Stable Audio 3](https://github.com/Stability-AI/stable-audio-3), incluído em `stable-audio-3/`.
 
-As alterações e integrações específicas deste workspace estão documentadas neste README e em [PIXEL_ART.md](PIXEL_ART.md). Consulte as licenças e avisos de cada projeto nos respectivos diretórios.
+Consulte as licenças e avisos nos diretórios de cada projeto.
 
 O Pixel Art XL gera e modifica sprites localmente no WSL2. O Aseprite Steam, chamado pelo MCP nativo, edita pixels, paletas, layers e frames e salva os arquivos finais. Os dois serviços usam `exemples/game-assets/` como raiz dos caminhos. O servidor de geração escuta em `http://127.0.0.1:8766/mcp`. O Aseprite usa `http://127.0.0.1:8765/mcp`.
 
-## Instalação e inicialização
+## Começar
 
 Use Ubuntu no WSL2 com `uv`. Para CUDA, instale no Windows um driver NVIDIA com suporte ao WSL. Confirme o acesso com `/usr/lib/wsl/lib/nvidia-smi` dentro do Ubuntu. Reserve cerca de 11 GiB para os modelos e espaço adicional para Python, PyTorch e caches. Cada MCP tem tarefas `setup:*`, `start:*` e `down:*`; Pixel Art XL, Aseprite e Stable Audio rodam como serviços locais no WSL. Pixelbolt usa stdio e fica ativo enquanto o cliente MCP (como o Codex) mantiver a sessão aberta. O setup do Docker em `aseprite-mcp/` é uma opção separada.
 
@@ -32,9 +34,9 @@ mise run down:stable-audio
 mise run down:pixelbolt
 ```
 
-Cada tarefa atua em um MCP. Aseprite usa `aseprite-mcp/.venv` e grava o log em `.pixel-workspace/aseprite-mcp.log`; `down:aseprite` encerra apenas o processo iniciado pelo launcher deste workspace. `down:pixelbolt` explica que o processo stdio pertence ao cliente, sem encerrar outras sessões. Para checar os MCPs existentes, use `mise run status` ou `mise run test`. `mise run validate-art` roda a validação artística. A instalação completa do Pixel Art XL inclui os pesos de referência; `mise run setup:pixel-art-xl -- --core` instala geração, img2img e inpainting, e `./install.sh --reference-only` acrescenta o IP-Adapter a uma instalação existente.
+Cada tarefa atua em um MCP. Para checar os serviços, use `mise run status`; para validar arte, use `mise run validate-art`. A instalação completa do Pixel Art XL inclui pesos de referência. A opção `--core` instala geração, img2img e inpainting; `./install.sh --reference-only` acrescenta o IP-Adapter.
 
-`./start.sh --foreground` permite acompanhar o processo no terminal. No modo em segundo plano, o log fica em `.pixel-workspace/pixel-art-xl.log` e `./stop.sh` encerra somente esse serviço. Se o Aseprite estiver parado, inicialize-o com o ambiente nativo existente.
+O Pixel Art XL pode rodar em foreground com `./start.sh --foreground`; o log do modo de fundo fica em `.pixel-workspace/pixel-art-xl.log`. Se necessário, inicie o Aseprite diretamente:
 
 ```bash
 cd aseprite-mcp
@@ -105,7 +107,7 @@ Reabra o Codex e use `/mcp` para encontrar `check_audio` e `generate_audio`. Par
 3. Envie o `path` do PNG processado para `aseprite.copy_sprite`, com um novo `output_filename` terminado em `.aseprite`. Caso o PNG seja parte de uma sequência numerada, importe uma cópia com um nome sem número no final para abrir só aquela alternativa.
 4. No Aseprite MCP, faça os retoques de pixels, layers e frames necessários. Use `aseprite.view_sprite` para conferir o arquivo editável e `aseprite.export_sprite` para escrever o PNG final.
 
-Na interface `workflow-ui`, o fluxo **Spritesheet do personagem** agora reúne as quatro poses (caminhada/acting, frente/costas) em uma única ação. Cada pose usa o mesmo sprite base, prompt de identidade e dimensões; a força img2img é definida explicitamente como 0.72 para permitir mudança visível de pose. Os quatro quadros são então montados pelo Aseprite MCP em uma spritesheet. Se uma pose ainda sair igual à referência, aumente a força para aquele quadro ou reforce no prompt o movimento dos braços e pernas e a orientação do corpo.
+Na interface `workflow-ui`, o fluxo **Spritesheet do personagem** gera quatro poses a partir do mesmo sprite base e monta os quadros com o Aseprite MCP.
 
 As dimensões de geração final são 16, 32, 48, 64 ou 128 pixels por eixo. Cada inferência salva a imagem na resolução nativa do modelo e um PNG processado. O pós-processamento mede saltos periódicos de cor nas duas direções para localizar a fase da grade, ajusta limites de células próximos à grade inferida e amostra cores representativas das células. As cores opacas são mapeadas pela distância perceptual em OKLab, sem dithering. O alfa dos sprites processados é binário. Os arquivos de saída usam nomes novos para proteger os assets existentes.
 
@@ -210,7 +212,7 @@ Para preparar um dataset opcional, sem treinamento:
 
 O dataset contém cópias de candidatos PNG, captions iniciais e proveniência; revise seleção, captions e direitos de uso antes de qualquer treinamento. Folhas e documentos Aseprite não são convertidos automaticamente.
 
-### Comparar PixelOE e Nearest Neighbor
+### Benchmark PixelOE e Nearest Neighbor
 
 Instale a dependência com `mise run setup:pixel-art-xl -- --core` e reinicie o MCP com
 `PIXEL_ART_XL_NATIVE_RESOLUTION=1024`. O PixelOE roda em CPU e mantém a VRAM disponível
