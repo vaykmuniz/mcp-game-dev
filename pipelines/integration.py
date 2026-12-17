@@ -62,18 +62,6 @@ async def run(source, out, aseprite_only):
     mask_path = save(mask, file("mask.png"), "mask")
     selected = np.asarray(mask) > 0
     async with session_at(8766) as (session, _):
-        for fmt, contents in {
-            "hex": "#171322\n#ED803B\n#FFB658\n",
-            "gpl": "GIMP Palette\nName: Validation\nColumns: 3\n#\n23 19 34 Dark\n237 128 59 Orange\n255 182 88 Light\n",
-        }.items():
-            palette_path = file("test." + fmt)
-            with asset_path(palette_path).open("x") as palette_file:
-                palette_file.write(contents)
-            result = await call(session, "apply_palette", {
-                "source": source, "palette": palette_path, "output_path": file(f"palette-{fmt}.png"),
-            })
-            colors = {tuple(pixel) for pixel in np.asarray(read_image(result["path"])).reshape(-1, 4)}
-            assert colors <= {(0, 0, 0, 0), (23, 19, 34, 255), (237, 128, 59, 255), (255, 182, 88, 255)}
         await call(session, "normalize_pixel_grid", {
             "source": source, "width": 48, "height": 48, "output_path": file("grid-48.png"),
         })

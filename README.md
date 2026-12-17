@@ -21,6 +21,7 @@ mise run setup:pixel-art-xl
 mise run setup:aseprite
 mise run setup:pixelbolt
 mise run setup:stable-audio
+mise run setup:pixel-art-cleanup
 ```
 
 Suba os serviços HTTP conforme necessário:
@@ -29,6 +30,7 @@ Suba os serviços HTTP conforme necessário:
 mise run start:pixel-art-xl
 mise run start:aseprite
 mise run start:stable-audio
+mise run start:pixel-art-cleanup
 ```
 
 Pixelbolt usa stdio e inicia em primeiro plano na sessão do cliente MCP:
@@ -37,6 +39,6 @@ Pixelbolt usa stdio e inicia em primeiro plano na sessão do cliente MCP:
 mise run start:pixelbolt
 ```
 
-Encerre os serviços HTTP com `mise run down:<conjunto>`, por exemplo `mise run down:aseprite`. Para Pixelbolt, encerre a sessão do cliente ou use Ctrl-C.
+Encerre os serviços HTTP com `mise run down:<conjunto>`, por exemplo `mise run down:aseprite` ou `mise run down:pixel-art-cleanup`. Para Pixelbolt, encerre a sessão do cliente ou use Ctrl-C.
 
 Para detalhes sobre o fluxo de pixel art e o guerreiro bárbaro, consulte [PIXEL_ART.md](PIXEL_ART.md).

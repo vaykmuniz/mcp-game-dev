@@ -1,0 +1,18 @@
+[project]
+name = "pixel-art-cleanup"
+version = "0.1.0"
+description = "FastMCP adapter for the ai2pixelart classical cleanup pipeline"
+requires-python = ">=3.11,<3.12"
+dependencies = ["mcp[cli]>=1.30,<2", "ai2pixelart @ git+https://github.com/ArneKummerow/ai2pixelart.git@70408df177fbbb28ac440ccac4a07f800f7e6ebc"]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[project.scripts]
+pixel-art-cleanup = "pixel_art_cleanup.server:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.uv]
+package = true

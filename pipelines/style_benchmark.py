@@ -29,15 +29,13 @@ async def run(out, prompt, category, seed, width, height, refs):
                 reduced = await call(session, 'pixel_perfect_downscale', {'source': result['original_path'], 'width': width,
                     'height': height, 'method': method, 'remove_flat_background': True,
                     'output_path': f'{out}/reference-{index+1}-{method}.png'})
-                paletted = await call(session, 'apply_sprite_palette', {'source': reduced['path'], 'palette': result['palette'],
-                    'output_path': f'{out}/reference-{index+1}-{method}-palette.png'})
-                image = read_image(paletted['path'])
+                image = read_image(reduced['path'])
                 enlarged = save(image.resize((width*4, height*4), Image.Resampling.NEAREST),
                                 f'{out}/reference-{index+1}-{method}-zoom.png', 'zoom')
                 manifest['runs'].append({'generation': result, 'method': method, 'reduced': reduced['path'],
-                                         'paletted': paletted['path'], 'zoom': enlarged})
+                                         'zoom': enlarged})
             (directory / 'manifest.json').write_text(json.dumps(manifest, indent=2, ensure_ascii=False)+'\n')
-        sheet = await call(session, 'compare_sprite_variations', {'sources': [r['paletted'] for r in manifest['runs']],
+        sheet = await call(session, 'compare_sprite_variations', {'sources': [r['reduced'] for r in manifest['runs']],
             'references': refs, 'output_path': f'{out}/comparison.png'})
         manifest['comparison'] = sheet['path']
         (directory / 'manifest.json').write_text(json.dumps(manifest, indent=2, ensure_ascii=False)+'\n')

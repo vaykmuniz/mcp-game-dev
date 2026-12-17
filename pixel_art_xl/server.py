@@ -13,7 +13,7 @@ from fastmcp.utilities.types import Image as MCPImage
 from pydantic import Field
 
 from .engine import Engine
-from .images import BACKGROUND_TOLERANCE, normalize, palette_colors, png_bytes, quantize, read_image, remove_background as clear_background, save
+from .images import BACKGROUND_TOLERANCE, normalize, palette_colors, png_bytes, read_image, remove_background as clear_background, save
 from .weights import ROOT
 
 load_dotenv(ROOT / ".env")
@@ -74,7 +74,7 @@ def _queue_sprite_job(options):
 @mcp.tool
 async def generate_sprite(
     prompt: str, negative_prompt: str | None = None, width: Size | None = None, height: Size | None = None,
-    palette: Palette | None = None, reference_image: str | None = None, seed: Seed | None = None,
+    reference_image: str | None = None, seed: Seed | None = None,
     steps: Steps | None = None, guidance_scale: Guidance | None = None, lora_strength: Lora | None = None,
     output_path: str | None = None, profile: str | None = None, sampler: Sampler = "euler",
     transparent: bool = True,
@@ -87,7 +87,7 @@ async def generate_sprite(
 @mcp.tool
 async def start_sprite_job(
     prompt: str, negative_prompt: str | None = None, width: Size | None = None,
-    height: Size | None = None, palette: Palette | None = None,
+    height: Size | None = None,
     reference_image: str | None = None, seed: Seed | None = None,
     steps: Steps | None = None, guidance_scale: Guidance | None = None,
     lora_strength: Lora | None = None, output_path: str | None = None,
@@ -107,7 +107,7 @@ async def start_sprite_job(
 async def start_edit_sprite_job(
     source: str, prompt: str, strength: Strength = 0.4,
     negative_prompt: str | None = None, width: Size | None = None,
-    height: Size | None = None, palette: Palette | None = None,
+    height: Size | None = None,
     seed: Seed | None = None, steps: Steps | None = None,
     guidance_scale: Guidance | None = None, lora_strength: Lora | None = None,
     output_path: str | None = None, profile: str | None = None,
@@ -154,7 +154,6 @@ async def generate_artistic_sprite(
     lora_strength: Lora = 1.1,
     sampler: Sampler = "euler",
     reduction_method: ArtisticReduction = "nearest",
-    palette: Palette | None = None,
     reference_image: str | None = None,
     reference_strength: Strength | None = None,
     output_path: str | None = None,
@@ -176,7 +175,7 @@ async def generate_artistic_sprite(
         "width": width, "height": height, "steps": steps,
         "guidance_scale": guidance_scale, "lora_strength": lora_strength,
         "sampler": sampler, "transparent": True, "profile": profile,
-        "palette": palette, "reference_image": reference_image,
+        "reference_image": reference_image,
         "reference_strength": reference_strength, "output_path": output_path,
         "reduction_method": reduction_method, "publication_gate": True,
         "require_no_truncation": True,
@@ -191,7 +190,7 @@ async def generate_artistic_sprite(
 @mcp.tool
 async def generate_variations(
     prompt: str, count: Annotated[int, Field(ge=2, le=8)] = 4, negative_prompt: str | None = None,
-    width: Size | None = None, height: Size | None = None, palette: Palette | None = None,
+    width: Size | None = None, height: Size | None = None,
     reference_image: str | None = None, seed: Seed | None = None, steps: Steps | None = None,
     guidance_scale: Guidance | None = None, lora_strength: Lora | None = None, output_path: str | None = None,
     profile: str | None = None, sampler: Sampler = "lcm", transparent: bool = True,
@@ -204,7 +203,7 @@ async def generate_variations(
 @mcp.tool
 async def edit_sprite(
     source: str, prompt: str, strength: Strength = 0.4, negative_prompt: str | None = None,
-    width: Size | None = None, height: Size | None = None, palette: Palette | None = None,
+    width: Size | None = None, height: Size | None = None,
     seed: Seed | None = None, steps: Steps | None = None, guidance_scale: Guidance | None = None,
     lora_strength: Lora | None = None, output_path: str | None = None, profile: str | None = None,
     sampler: Sampler = "euler", transparent: bool = True,
@@ -221,7 +220,7 @@ async def edit_sprite(
 @mcp.tool
 async def edit_sprite_region(
     source: str, mask_image: str, prompt: str, strength: Strength = 0.65, negative_prompt: str | None = None,
-    palette: Palette | None = None, seed: Seed | None = None, steps: Steps | None = None,
+    seed: Seed | None = None, steps: Steps | None = None,
     guidance_scale: Guidance | None = None, lora_strength: Lora | None = None, output_path: str | None = None,
     profile: str | None = None, sampler: Sampler = "euler", transparent: bool = True,
 ) -> dict:
@@ -234,7 +233,7 @@ async def edit_sprite_region(
 async def generate_from_reference(
     prompt: str, reference_image: str | None = None, reference_strength: Strength | None = None,
     negative_prompt: str | None = None, width: Size | None = None, height: Size | None = None,
-    palette: Palette | None = None, seed: Seed | None = None, steps: Steps | None = None,
+    seed: Seed | None = None, steps: Steps | None = None,
     guidance_scale: Guidance | None = None, lora_strength: Lora | None = None, output_path: str | None = None,
     profile: str | None = None, sampler: Sampler = "euler", transparent: bool = True,
 ) -> dict:
@@ -253,16 +252,6 @@ def normalize_pixel_grid(
     """Detect the source lattice and sample representative foreground colors for the target grid."""
     image, grid = normalize(read_image(source), width, height)
     return {"path": save(image, output_path, "grid"), "width": width, "height": height, "grid": grid}
-
-
-@mcp.tool
-def apply_palette(
-    source: str, palette: Palette, output_path: str | None = None,
-) -> dict:
-    """Map opaque pixels to exact RGB entries. Accepts RGB hex values or GPL/HEX files in game-assets."""
-    colors = palette_colors(palette)
-    image = quantize(read_image(source), colors)
-    return {"path": save(image, output_path, "palette"), "palette_colors": len(colors)}
 
 
 @mcp.tool
@@ -332,13 +321,6 @@ def analyze_sprite_collection(refresh: bool = False) -> dict:
 
 
 @mcp.tool
-def extract_sprite_palette(sources: list[str], max_colors: Annotated[int, Field(ge=1, le=256)] = 16) -> dict:
-    """Extract the most frequent opaque colors from selected PNG references."""
-    from .collection import extract_palette
-    return {"palette": extract_palette(sources, max_colors), "sources": sources}
-
-
-@mcp.tool
 def find_sprite_references(category: str | None = None, query: str = "", limit: Annotated[int, Field(ge=1, le=16)] = 4) -> dict:
     """Find curated sprite PNGs by category: character, creature, building, boss, icon or environment."""
     from .collection import references
@@ -346,7 +328,7 @@ def find_sprite_references(category: str | None = None, query: str = "", limit: 
 
 
 async def _style_generate(prompt, category, references, source, mode, count, seed, width, height, strength, reference_strength, sampler, output_path):
-    from .collection import references as find_references, extract_palette, identity
+    from .collection import references as find_references, identity
     if not prompt.strip():
         raise ValueError("Describe the requested asset.")
     if mode not in ("ip_adapter", "img2img"):
@@ -360,18 +342,17 @@ async def _style_generate(prompt, category, references, source, mode, count, see
         raise ValueError("Supply at most four references.")
     for name in chosen:
         read_image(name)
-    palette = extract_palette(chosen, 16)
     art = identity()
     category_style = art['observations'].get(category or '', '')
     styled_prompt = f"{prompt.strip()}, {category_style}" if category_style else prompt.strip()
     options = dict(prompt=styled_prompt, profile='neuronio',
                    width=width, height=height, seed=seed, count=count, sampler=sampler,
-                   output_path=output_path, palette=palette,
+                   output_path=output_path,
                    source=source if mode == 'img2img' else None, strength=strength,
                    reference_images=chosen if mode == 'ip_adapter' else [], reference_strength=reference_strength)
     result = await _render(options)
     for item in result:
-        item.update(style_references=chosen, palette=palette, category=category, reference_mode=mode)
+        item.update(style_references=chosen, category=category, reference_mode=mode)
     return {"variations": result}
 
 
@@ -380,7 +361,7 @@ async def generate_style_consistent_sprite(prompt: str, category: str = "charact
         mode: Literal["ip_adapter", "img2img"] = "ip_adapter", source: str | None = None, seed: Seed | None = None,
         width: Size = 32, height: Size = 48, strength: Strength = 0.4, reference_strength: Strength = 0.5,
         sampler: Sampler = "lcm", output_path: str | None = None) -> dict:
-    """Generate a sprite using curated references, category styling and a reference-derived palette."""
+    """Generate a sprite using curated references and category styling."""
     return (await _style_generate(prompt, category, references, source, mode, 1, seed, width, height, strength, reference_strength, sampler, output_path))['variations'][0]
 
 
@@ -406,14 +387,13 @@ async def generate_sprite_variations(source: str, prompt: str, count: Annotated[
 
 @mcp.tool
 def pixel_perfect_downscale(source: str, width: Size, height: Size, method: Literal["nearest", "contour", "dominant", "grid", "pixeloe"] = "grid",
-        palette: Palette | None = None, color_limit: Annotated[int, Field(ge=1, le=256)] = 20,
         cleanup_isolated: bool = False, remove_flat_background: bool = False, output_path: str | None = None) -> dict:
     """Reduce a PNG with solid pixels; isolated-pixel cleanup and background removal are optional."""
     from .collection import downscale
     image = read_image(source)
     if remove_flat_background:
         image = clear_background(image)
-    result, grid = downscale(image, width, height, method, cleanup_isolated, palette, color_limit)
+    result, grid = downscale(image, width, height, method, cleanup_isolated)
     return {"path": save(result, output_path, 'downscaled'), "width": width, "height": height, "method": method, "grid": grid}
 
 
@@ -442,14 +422,6 @@ def experimental_artistic_finish(source: str, width: Size, height: Size,
             "outline_thickness": outline_thickness, "remove_isolated": remove_isolated,
             "profile": profile, "finish": "adaptive-color-ramps+spatial-pixel-clustering",
             "color_space": "OKLab", "metrics": metrics}
-
-
-@mcp.tool
-def apply_sprite_palette(source: str, palette: Palette, output_path: str | None = None) -> dict:
-    """Apply an exact RGB palette without dithering."""
-    colors = palette_colors(palette)
-    image = quantize(read_image(source), colors)
-    return {"path": save(image, output_path, "palette"), "palette_colors": len(colors)}
 
 
 @mcp.tool

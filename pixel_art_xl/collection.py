@@ -9,7 +9,7 @@ import struct
 import numpy as np
 from PIL import Image
 
-from .images import ASSETS, asset_name, asset_path, normalize, palette_colors, quantize, read_image
+from .images import ASSETS, asset_name, asset_path, normalize, read_image
 from .weights import ROOT
 
 PROFILE_PATH = ROOT / 'profiles' / 'neuronio-identity.json'
@@ -116,21 +116,7 @@ def references(category_name=None, query='', limit=4):
     return records[:limit]
 
 
-def extract_palette(paths, limit=16):
-    if not paths or not 1 <= limit <= 256:
-        raise ValueError('Supply at least one PNG and a limit of 1–256.')
-    counts = Counter()
-    for path in paths:
-        image = read_image(path)
-        data = np.asarray(image)
-        colors, freq = np.unique(data[data[:, :, 3] >= 128, :3], axis=0, return_counts=True)
-        counts.update({tuple(map(int, color)): int(n) for color, n in zip(colors, freq)})
-    if not counts:
-        raise ValueError('References have no opaque pixels.')
-    return ['#%02x%02x%02x' % color for color, _ in counts.most_common(limit)]
-
-
-def downscale(image, width, height, method='grid', cleanup=False, palette=None, color_limit=20):
+def downscale(image, width, height, method='grid', cleanup=False):
     if not 1 <= width <= 256 or not 1 <= height <= 256:
         raise ValueError('Dimensions must be between 1 and 256.')
     if method == 'nearest':
@@ -188,7 +174,6 @@ def downscale(image, width, height, method='grid', cleanup=False, palette=None, 
         result, grid = pixelize_rgba(image, width, height), None
     else:
         raise ValueError('method must be nearest, contour, dominant, grid or pixeloe')
-    result = quantize(result, palette_colors(palette) if palette is not None else None, limit=color_limit)
     if cleanup:
         data = np.array(result)
         mask = data[:, :, 3] > 0

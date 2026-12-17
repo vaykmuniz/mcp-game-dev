@@ -12,7 +12,7 @@ from PIL import Image, ImageOps
 
 from orchestration.gpu import acquire_gpu
 
-from .images import asset_path, finish, palette_colors, read_image, save
+from .images import asset_path, finish, read_image, save
 from .profiles import load_profile
 from .weights import BASE, ENCODER, IP, IP_FILE, LCM, LCM_FILE, PIXEL, PIXEL_FILE, VAE, VAE_FILE, VARIANT, model_path
 
@@ -274,7 +274,7 @@ class Engine:
         reserved = torch.cuda.max_memory_reserved() if settings.device == "cuda" else None
         return image, round(elapsed, 2), peak, reserved, tokenization
 
-    def render(self, prompt, *, negative_prompt=None, width=None, height=None, palette=None,
+    def render(self, prompt, *, negative_prompt=None, width=None, height=None,
                reference_image=None, seed=None, steps=None, guidance_scale=None, lora_strength=None,
                output_path=None, profile=None, sampler="euler", transparent=True, source=None,
                mask_image=None, strength=0.5, reference_strength=None, count=1, reference_images=None,
@@ -283,7 +283,6 @@ class Engine:
         if not prompt.strip():
             raise ValueError("Describe the requested sprite or edit.")
         config = load_profile(profile)
-        colors = palette_colors(palette if palette is not None else config.palette)
         init = read_image(source) if source else None
         mask = _mask(mask_image, init) if mask_image else None
         if mask is not None:
@@ -345,7 +344,7 @@ class Engine:
                     if diagnostic_root and transparent:
                         stage.save(diagnostic_root / "02_background_removed.png", format="PNG")
                     from .collection import downscale
-                    finished, grid = downscale(stage, width, height, reduction_method, palette=colors)
+                    finished, grid = downscale(stage, width, height, reduction_method)
                     if diagnostic_root:
                         finished.save(diagnostic_root / "03_resized.png", format="PNG")
                         finished.save(diagnostic_root / "05_post_processed.png", format="PNG")

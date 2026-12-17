@@ -10,11 +10,11 @@ from mcp.client.streamable_http import streamable_http_client
 PIXEL_TOOLS = {
     "generate_sprite", "generate_variations", "edit_sprite", "edit_sprite_region",
     "generate_artistic_sprite", "list_generation_profiles", "screen_artistic_sprite",
-    "generate_from_reference", "normalize_pixel_grid", "apply_palette", "remove_background",
+    "generate_from_reference", "normalize_pixel_grid", "remove_background",
     "view_sprite", "get_model_info",
-    "analyze_sprite_collection", "extract_sprite_palette", "find_sprite_references",
+    "analyze_sprite_collection", "find_sprite_references",
     "generate_sprite_from_reference", "generate_sprite_variations", "generate_style_consistent_sprite",
-    "pixel_perfect_downscale", "apply_sprite_palette", "validate_sprite", "compare_sprite_variations",
+    "pixel_perfect_downscale", "validate_sprite", "compare_sprite_variations",
 }
 AUDIO_TOOLS = {"generate_audio", "check_audio"}
 ASEPRITE_TOOLS = {"copy_sprite", "view_sprite", "export_sprite"}
