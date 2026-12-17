@@ -1,18 +1,6 @@
-[tasks.setup]
-description = "Install Pixel Art XL and local 16-bit audio synthesizer"
-run = "bash ./orchestration/services.sh setup"
-
-[tasks.up]
-description = "Start Aseprite, Pixel Art XL and local audio MCPs"
-run = "bash ./orchestration/services.sh up"
-
 [tasks.status]
 description = "Check Pixel Art XL MCP and discover its tools"
 run = "bash ./test.sh"
-
-[tasks.down]
-description = "Stop Pixel Art XL and local audio MCPs"
-run = "bash ./orchestration/services.sh down"
 
 [tasks.test]
 description = "Verify the running MCPs or run real inference with --art"
@@ -25,4 +13,72 @@ run = "bash ./test.sh --art"
 [tasks.benchmark-pixeloe]
 description = "Compare SDXL sprite pipelines and produce a review sheet"
 run = ".pixel-workspace/pixel-art-xl-venv/bin/python -m pipelines.pixeloe_benchmark"
+
+[tasks.validate-artistic-mcp]
+description = "Generate three distinct 128px sprites sequentially through Pixel Art XL and Aseprite MCPs"
+run = ".pixel-workspace/pixel-art-xl-venv/bin/python -m pipelines.artistic_mcp_acceptance"
+
+[tasks.frontend]
+description = "Start the local React pixel-art workflow frontend"
+run = "npm --prefix workflow-ui run dev -- --host 127.0.0.1"
+
+[tasks."setup:pixel-art-xl"]
+description = "Install Pixel Art XL and its local weights"
+run = "bash ./install.sh"
+
+[tasks."start:pixel-art-xl"]
+description = "Start the Pixel Art XL MCP on 127.0.0.1:8766"
+run = "bash ./start.sh"
+
+[tasks."down:pixel-art-xl"]
+description = "Stop the Pixel Art XL MCP started by this workspace"
+run = "bash ./stop.sh"
+
+[tasks."setup:aseprite"]
+description = "Install the Aseprite MCP Python environment"
+run = "uv sync --project aseprite-mcp"
+
+[tasks."start:aseprite"]
+description = "Start the native Aseprite MCP on 127.0.0.1:8765"
+run = "bash ./start-aseprite.sh"
+
+[tasks."down:aseprite"]
+description = "Stop the Aseprite MCP started by this workspace"
+run = "bash ./stop-aseprite.sh"
+
+[tasks."setup:stable-audio"]
+description = "Install the local Stable Audio MCP environment"
+run = "bash ./scripts/setup-audio.sh"
+
+[tasks."start:stable-audio"]
+description = "Start Stable Audio MCP on 127.0.0.1:8767"
+run = "bash ./start.sh --audio"
+
+[tasks."down:stable-audio"]
+description = "Stop the Stable Audio MCP started by this workspace"
+run = "bash ./stop.sh --audio"
+
+[tasks."setup:pixelbolt"]
+description = "Install the pinned local Pixelbolt CLI and MCP"
+run = "bash ./scripts/pixelbolt.sh install"
+
+[tasks."start:pixelbolt"]
+description = "Run the Pixelbolt stdio MCP in the foreground"
+run = "bash ./scripts/pixelbolt.sh mcp"
+
+[tasks."down:pixelbolt"]
+description = "Explain how to stop the client-owned Pixelbolt stdio MCP"
+run = "bash ./scripts/pixelbolt.sh down"
+
+[tasks."update:pixelbolt"]
+description = "Update the local Pixelbolt CLI to the latest npm release"
+run = "bash ./scripts/pixelbolt.sh update"
+
+[tasks."check:pixelbolt"]
+description = "Check Pixelbolt installation without rendering"
+run = "bash ./scripts/pixelbolt.sh check"
+
+[tasks."validate:pixelbolt"]
+description = "Render and validate the deterministic Pixelbolt test effect"
+run = "bash ./scripts/pixelbolt.sh validate"
 

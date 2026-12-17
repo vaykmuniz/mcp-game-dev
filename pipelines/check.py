@@ -9,6 +9,7 @@ from mcp.client.streamable_http import streamable_http_client
 
 PIXEL_TOOLS = {
     "generate_sprite", "generate_variations", "edit_sprite", "edit_sprite_region",
+    "generate_artistic_sprite", "list_generation_profiles", "screen_artistic_sprite",
     "generate_from_reference", "normalize_pixel_grid", "apply_palette", "remove_background",
     "view_sprite", "get_model_info",
     "analyze_sprite_collection", "extract_sprite_palette", "find_sprite_references",
@@ -42,9 +43,11 @@ async def check(port, expected, attempts):
         try:
             await asyncio.wait_for(probe(port, expected), timeout=3)
             return
-        except Exception:
+        except Exception as exc:
             if index == attempts - 1:
-                raise
+                raise RuntimeError(
+                    f"Não foi possível verificar o MCP em 127.0.0.1:{port} após {attempts} tentativa(s): {exc}"
+                ) from exc
             await asyncio.sleep(1)
 
 

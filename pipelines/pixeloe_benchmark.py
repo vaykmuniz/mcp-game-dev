@@ -42,6 +42,7 @@ GENERATION = {
     "guidance_scale": 5.5, "sampler": "euler", "transparent": True,
 }
 BACKGROUND = "#ffffff"
+MASK_REVISION = "white-with-border-fallback"
 
 
 def write_text(path, value):
@@ -83,14 +84,29 @@ async def generate(session, out, theme, subject, seed, condition):
     return await call(session, tool, options)
 
 
-async def reduce(session, out, key, generation, side, method, palette):
-    source = generation["original_path"]
-    masked = source.removesuffix(".original.png") + "-alpha.png"
-    if not asset_path(masked).is_file():
+async def background_mask(session, source):
+    stem = source.removesuffix(".original.png")
+    white = stem + "-alpha.png"
+    if not asset_path(white).is_file():
         await call(session, "remove_background", {
-            "source": source, "background_color": BACKGROUND, "output_path": masked,
+            "source": source, "background_color": BACKGROUND, "output_path": white,
         })
-    path = f"{out}/{key}-white.png"
+    white_image = read_image(white)
+    pixels = white_image.width * white_image.height
+    white_area = white_image.getchannel("A").histogram()[0]
+    if 0.1 <= white_area / pixels <= 0.95:
+        return white, BACKGROUND
+    automatic = stem + "-border-alpha.png"
+    if not asset_path(automatic).is_file():
+        await call(session, "remove_background", {"source": source, "output_path": automatic})
+    automatic_area = read_image(automatic).getchannel("A").histogram()[0]
+    if white_area > pixels * 0.95 or white_area < automatic_area <= pixels * 0.95:
+        return automatic, "auto"
+    return white, BACKGROUND
+
+
+async def reduce(session, out, key, source, masked, background, side, method, palette):
+    path = f"{out}/{key}-foreground.png"
     if not asset_path(path).is_file():
         await call(session, "pixel_perfect_downscale", {
             "source": masked, "width": side, "height": side,
@@ -100,11 +116,12 @@ async def reduce(session, out, key, generation, side, method, palette):
         "source": path, "width": side, "height": side, "palette": palette,
     })
     validation["checks"]["transparency"] = 0 in validation["metrics"]["alpha_values"]
-    zoom = image_path(f"{out}/{key}-white-4x.png", enlarge(read_image(path)))
+    zoom = image_path(f"{out}/{key}-foreground-4x.png", enlarge(read_image(path)))
     zoom_image = read_image(zoom)
     expected = enlarge(read_image(path))
     validation["checks"]["nearest_4x"] = zoom_image.size == expected.size and zoom_image.tobytes() == expected.tobytes()
-    return {"path": path, "zoom": zoom, "source": source, "background": BACKGROUND, "validation": validation}
+    return {"path": path, "zoom": zoom, "source": source, "background": background,
+            "mask_revision": MASK_REVISION, "validation": validation}
 
 
 def checkerboard(image):
@@ -253,12 +270,18 @@ async def run(args, directory):
                             print(f"SDXL {raw_key}", flush=True)
                             manifest["generations"][raw_key] = await generate(session, out, theme, subject, seed, condition)
                             update_manifest(path, manifest)
-                        generation = manifest["generations"][raw_key]
-                        for side in SIZES:
-                            key = f"{theme}/{seed}/{pipeline}-{side}"
-                            if manifest["results"].get(key, {}).get("background") != BACKGROUND:
+                        source = manifest["generations"][raw_key]["original_path"]
+                        pending = {
+                            side: f"{theme}/{seed}/{pipeline}-{side}" for side in SIZES
+                            if manifest["results"].get(f"{theme}/{seed}/{pipeline}-{side}", {}).get(
+                                "mask_revision"
+                            ) != MASK_REVISION
+                        }
+                        if pending:
+                            masked, background = await background_mask(session, source)
+                            for side, key in pending.items():
                                 manifest["results"][key] = await reduce(
-                                    session, out, key, generation, side, method, subject["palette"],
+                                    session, out, key, source, masked, background, side, method, subject["palette"],
                                 )
                                 update_manifest(path, manifest)
                         print(f"{theme}/{seed}/{pipeline}: {len(manifest['results'])}/160", flush=True)
@@ -273,8 +296,8 @@ def main():
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", default="outputs/benchmark-pixeloe", help="Output directory under outputs/")
-    parser.add_argument("--character", help="Character reference PNG relative to game-assets/")
-    parser.add_argument("--creature", help="Creature reference PNG relative to game-assets/")
+    parser.add_argument("--character", help="Character reference PNG relative to exemples/game-assets/")
+    parser.add_argument("--creature", help="Creature reference PNG relative to exemples/game-assets/")
     parser.add_argument("--pilot", action="store_true", help="Run only the first seed per subject")
     args = parser.parse_args()
     if Path(args.out).parts[:1] != ("outputs",) or len(Path(args.out).parts) < 2:

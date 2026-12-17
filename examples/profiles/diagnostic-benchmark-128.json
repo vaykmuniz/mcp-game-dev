@@ -1,0 +1,12 @@
+{
+  "width": 64,
+  "height": 64,
+  "perspective": "three-quarter view",
+  "lighting": "upper-left directional light",
+  "proportions": "clear margins",
+  "reference_images": [],
+  "prompt": "one centered full-body character or creature designed specifically for a 64x64 pixel art game sprite, recognizable bold silhouette, expressive readable proportions, large coherent pixel clusters, selective crisp outlines, restrained 16-24 color palette, clear margins, upper-left light, plain white background",
+  "negative_prompt": "multiple characters, duplicate, sprite sheet, several subjects, scenery, cropped, cut off, touching edges, microtexture, tiny details, noisy pixels, excessive dithering, conventional illustration, realistic rendering, gradients, blur, text, watermark",
+  "reference_strength": 0.35,
+  "lora_strength": 1.1
+}

@@ -136,6 +136,36 @@ def downscale(image, width, height, method='grid', cleanup=False, palette=None, 
     if method == 'nearest':
         result = image.convert('RGBA').resize((width, height), Image.Resampling.NEAREST)
         grid = None
+    elif method == 'contour':
+        # Choose the most represented opaque color in each source cell. This
+        # prevents a narrow dark edge from winning a whole output pixel just
+        # because the nearest-neighbor sample landed on it. Ties favor the
+        # source pixel nearest the cell center, keeping stable edge placement.
+        source = np.asarray(image.convert('RGBA'))
+        source_h, source_w = source.shape[:2]
+        alpha = image.convert('RGBA').getchannel('A').resize((width, height), Image.Resampling.NEAREST)
+        out = np.zeros((height, width, 4), dtype=np.uint8)
+        for y in range(height):
+            y0, y1 = y * source_h // height, (y + 1) * source_h // height
+            for x in range(width):
+                x0, x1 = x * source_w // width, (x + 1) * source_w // width
+                cell = source[y0:y1, x0:x1]
+                opaque = cell[cell[:, :, 3] >= 128, :3]
+                if not len(opaque):
+                    continue
+                colors, counts = np.unique(opaque, axis=0, return_counts=True)
+                winners = colors[counts == counts.max()]
+                if len(winners) == 1:
+                    out[y, x, :3] = winners[0]
+                else:
+                    cy, cx = (y0 + y1 - 1) / 2, (x0 + x1 - 1) / 2
+                    samples = cell[:, :, :3]
+                    ys, xs = np.indices(samples.shape[:2])
+                    distances = (ys + y0 - cy) ** 2 + (xs + x0 - cx) ** 2
+                    center_colors = samples[distances == distances.min()]
+                    out[y, x, :3] = next((color for color in center_colors if np.any(np.all(winners == color, axis=1))), winners[0])
+        out[:, :, 3] = np.asarray(alpha)
+        result, grid = Image.fromarray(out), None
     elif method == 'grid':
         result, grid = normalize(image, width, height)
     elif method == 'dominant':
@@ -157,7 +187,7 @@ def downscale(image, width, height, method='grid', cleanup=False, palette=None, 
 
         result, grid = pixelize_rgba(image, width, height), None
     else:
-        raise ValueError('method must be nearest, dominant, grid or pixeloe')
+        raise ValueError('method must be nearest, contour, dominant, grid or pixeloe')
     result = quantize(result, palette_colors(palette) if palette is not None else None, limit=color_limit)
     if cleanup:
         data = np.array(result)

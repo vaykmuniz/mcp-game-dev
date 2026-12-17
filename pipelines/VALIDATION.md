@@ -2,10 +2,10 @@
 
 A amostra inclui 24 originais SDXL de 768 × 768. Renderizei quatro seeds por categoria com o perfil `medieval`, oito passos LCM, guidance 1,5 e LoRA Pixel Art XL a 1,2. Cada original passou pelo mesmo acabamento para 32 × 32 e 64 × 64. O hardware foi uma RTX 3050 Laptop de 4 GiB com CUDA 12.8, FP16, offload sequencial e cerca de 11,5 GiB de RAM no WSL.
 
-- [Folha com os 24 originais e as duas resoluções finais](../game-assets/outputs/validation/refined/comparison.png)
-- [Medições, seeds e caminhos dos arquivos](../game-assets/outputs/validation/refined/measurements.json)
-- [Seis resultados selecionados em PNG e Aseprite](../game-assets/outputs/validation/selected/manifest.json)
-- [Folha com os seis PNGs legados do Pixie](../game-assets/outputs/validation/pixie.png)
+- [Folha com os 24 originais e as duas resoluções finais](../exemples/game-assets/outputs/validation/refined/comparison.png)
+- [Medições, seeds e caminhos dos arquivos](../exemples/game-assets/outputs/validation/refined/measurements.json)
+- [Seis resultados selecionados em PNG e Aseprite](../exemples/game-assets/outputs/validation/selected/manifest.json)
+- [Folha com os seis PNGs legados do Pixie](../exemples/game-assets/outputs/validation/pixie.png)
 
 ## Revisão visual
 
@@ -27,4 +27,4 @@ Os PNGs do Pixie preservados incluem poções claras em resolução baixa e guer
 - A grade detectada foi de oito pixels nativos em cada eixo nas 24 imagens refinadas.
 - Os 48 PNGs passaram na verificação de RGBA binário, pixels visíveis e cores opacas da paleta. A cobertura transparente variou de 9,08% a 91,60% em 32 × 32 e de 9,20% a 91,21% em 64 × 64.
 - A mediana na difusão e decodificação foi de 38,29 s por imagem, com intervalo de 33,00 a 72,05 s. O maior pico registrado pelo PyTorch foi de 676 MiB alocados e 734 MiB reservados. Os valores são da GPU durante a inferência e não incluem alocações do Windows ou de outros processos.
-- A validação local verificou os dez esquemas MCP, o preview PNG, as paletas GPL e HEX, img2img, referência, múltiplas seeds e inpainting. O Aseprite abriu e exportou um PNG com RGBA idêntico. Um segundo teste alterou um único pixel pelo editor e conferiu o PNG final. [Medições de integração](../game-assets/outputs/validation/final-integration/integration.json)
+- A validação local verificou os dez esquemas MCP, o preview PNG, as paletas GPL e HEX, img2img, referência, múltiplas seeds e inpainting. O Aseprite abriu e exportou um PNG com RGBA idêntico. Um segundo teste alterou um único pixel pelo editor e conferiu o PNG final. [Medições de integração](../exemples/game-assets/outputs/validation/final-integration/integration.json)

@@ -10,7 +10,7 @@ if [[ "${1:-}" == --audio ]]; then
     shift
     service=stable-audio
     module=stable_audio.server
-    setup="mise run setup"
+    setup="mise run setup:stable-audio"
     check=(--audio-only)
 fi
 python="$state/$service-venv/bin/python"

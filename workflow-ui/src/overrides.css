@@ -1,0 +1,11 @@
+.processing-info{display:flex;align-items:center;gap:15px;min-height:155px;margin-top:15px;padding:18px;border:1px solid #30352c;background:#11130f}.processing-icon{font:38px var(--mono);color:var(--lime)}.processing-info b{font:500 13px var(--display);color:#e2e8d7}.processing-info p{max-width:270px;margin:7px 0 0;color:#899080;font-size:11px;line-height:1.6}.skip-button{height:36px;padding:0 8px;border:1px solid #3a4034;border-radius:3px;background:transparent;color:#bacb9d;white-space:nowrap;cursor:pointer;font:8px var(--mono)}.skip-button:disabled{opacity:.5;cursor:wait}
+.error-box{min-width:0}.error-box>div{min-width:0}.error-box pre{max-height:180px;overflow:auto;margin:8px 0 0;padding:8px;border:1px solid #55342e;background:#1c1412;color:#e6a994;white-space:pre-wrap;overflow-wrap:anywhere;font:10px/1.5 var(--mono)}
+@media(max-width:800px){.step-list{grid-template-columns:repeat(4,minmax(0,1fr))}.step-item{grid-template-columns:1fr;justify-items:center;gap:3px;padding:5px 2px}.step-name{font-size:9px;text-align:center}}
+.service-offline .service-dot{background:#e17d67;box-shadow:0 0 9px #e17d6766}
+.service:not(.service-offline) .service-dot{background:#a8db58;box-shadow:0 0 9px #a8db5866}
+.workflow-options{display:grid;gap:10px;margin-top:17px}
+.workflow-option{display:grid;gap:7px;text-align:left;padding:16px;border:1px solid #30352c;border-radius:4px;background:#11130f;color:#e5e8dc;cursor:pointer}
+.workflow-option:hover,.workflow-option.selected{border-color:#829e50;background:#1c2118}
+.workflow-option b{font:600 13px var(--display)}
+.workflow-option span{font-size:11px;color:#a1a897}
+.workflow-option i{font:9px var(--mono);font-style:normal;color:#a8cb6b}

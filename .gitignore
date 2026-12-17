@@ -1,15 +1,15 @@
 /.pixel-workspace/
-/game-assets/generated/
+/exemples/game-assets/generated/
 /.venv/
 .env
 __pycache__/
 
 # Preserve the existing ignore rules for game artwork.
-/game-assets/**/*.aseprite
-/game-assets/**/*.ase
-/game-assets/**/*.png
-/game-assets/**/*.gif
-/game-assets/**/*.jpg
+/exemples/game-assets/**/*.aseprite
+/exemples/game-assets/**/*.ase
+/exemples/game-assets/**/*.png
+/exemples/game-assets/**/*.gif
+/exemples/game-assets/**/*.jpg
 
 # Local SDXL validation and generated assets.
 /outputs/*

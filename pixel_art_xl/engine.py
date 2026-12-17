@@ -117,7 +117,10 @@ class Engine:
             raise RuntimeError(f"Missing model weights for {', '.join(missing)}. Run ./install.sh.")
         if settings.device == "cuda" and self.gpu_lease is None:
             self.gpu_lease = acquire_gpu(wait=True)
-        dtype = getattr(torch, settings.dtype)
+        # CPU float16 SDXL is unsupported on common PyTorch builds. Keep the
+        # production detector unchanged; diagnostics may explicitly request FP32.
+        dtype_name = "float32" if settings.device == "cpu" and os.getenv("PIXEL_ART_XL_CPU_FP32") == "1" else settings.dtype
+        dtype = getattr(torch, dtype_name)
         vae = AutoencoderKL.from_pretrained(
             model_path(VAE), torch_dtype=dtype, use_safetensors=True, local_files_only=True,
         )
@@ -129,6 +132,8 @@ class Engine:
         base.load_lora_weights(model_path(LCM), weight_name=LCM_FILE, adapter_name="lcm")
         if settings.offload != "none":
             base.enable_vae_tiling()
+        if os.getenv("PIXEL_ART_XL_ATTENTION_SLICING", "0").lower() in {"1", "true", "yes"}:
+            base.enable_attention_slicing("max")
         self.scheduler_config = base.scheduler.config
         self.base = base
         try:
@@ -181,6 +186,8 @@ class Engine:
             "loaded_models": ([BASE, PIXEL, LCM, VAE] if self.base is not None else [])
                              + ([IP] if self.reference_loaded else []),
             "reference_weights_available": self._reference_ready(),
+            "vae_tiling": settings.offload != "none",
+            "attention_slicing": os.getenv("PIXEL_ART_XL_ATTENTION_SLICING", "0").lower() in {"1", "true", "yes"},
             "capabilities": {
                 "text_to_image": True, "image_to_image": True, "inpaint": "SDXL base 4-channel masked latents",
                 "image_reference": "SDXL IP-Adapter Plus ViT-H" if self._reference_ready() else None,
@@ -219,11 +226,14 @@ class Engine:
         return {"ip_adapter_image_embeds": embeds}
 
     def _infer(self, prompt, negative, dimensions, seed, steps, guidance, lora_strength,
-               sampler, init, mask, strength, references, reference_strength):
+               sampler, init, mask, strength, references, reference_strength, require_no_truncation=False):
         import torch
         from diffusers import EulerDiscreteScheduler, LCMScheduler
 
         self._load()
+        tokenization = _tokenization_report(self.base, prompt, negative)
+        if require_no_truncation and tokenization["truncated"]:
+            raise ValueError(f"Prompt exceeds an SDXL text encoder limit; exact omitted text: {tokenization['truncated_suffixes']}")
         if references:
             self._load_reference()
         settings = self._hardware()
@@ -262,12 +272,14 @@ class Engine:
         elapsed = perf_counter() - start
         peak = torch.cuda.max_memory_allocated() if settings.device == "cuda" else None
         reserved = torch.cuda.max_memory_reserved() if settings.device == "cuda" else None
-        return image, round(elapsed, 2), peak, reserved
+        return image, round(elapsed, 2), peak, reserved, tokenization
 
     def render(self, prompt, *, negative_prompt=None, width=None, height=None, palette=None,
                reference_image=None, seed=None, steps=None, guidance_scale=None, lora_strength=None,
                output_path=None, profile=None, sampler="euler", transparent=True, source=None,
-               mask_image=None, strength=0.5, reference_strength=None, count=1, reference_images=None):
+               mask_image=None, strength=0.5, reference_strength=None, count=1, reference_images=None,
+               diagnostic_dir=None, postprocess=True, reduction_method="grid", publication_gate=False,
+               require_no_truncation=False):
         if not prompt.strip():
             raise ValueError("Describe the requested sprite or edit.")
         config = load_profile(profile)
@@ -281,7 +293,10 @@ class Engine:
             height = height if height is not None else config.height
         targets = [_variant_name(output_path, index) if count > 1 else output_path
                    for index in range(1, count + 1)]
+        diagnostic_root = Path(diagnostic_dir).resolve() if diagnostic_dir else None
         for target in targets:
+            if diagnostic_root and target:
+                raise ValueError("Diagnostic runs do not publish sprite outputs; use diagnostic artifacts only.")
             if target is not None:
                 path = asset_path(target)
                 sibling = asset_path(_suffix(target, ".original"))
@@ -297,8 +312,10 @@ class Engine:
             raise ValueError("Increase steps or strength so image-to-image can take at least one step.")
         strength_ref = reference_strength if reference_strength is not None else config.reference_strength
         lora = lora_strength if lora_strength is not None else config.lora_strength
-        style = ", ".join(part for part in (prompt.strip(), config.prompt, config.perspective,
-                                              config.lighting, config.proportions) if part)
+        prompt_parts = ((config.prompt, prompt.strip(), config.perspective, config.lighting, config.proportions)
+                        if require_no_truncation else
+                        (prompt.strip(), config.prompt, config.perspective, config.lighting, config.proportions))
+        style = ", ".join(part for part in prompt_parts if part)
         negative = ", ".join(part for part in (config.negative_prompt, negative_prompt) if part)
         seeds = _pick_seeds(seed, config.seeds, count)
         settings = self._hardware()
@@ -307,20 +324,59 @@ class Engine:
         latent_mask = _prepare(mask, dims)[0] if mask is not None else None
 
         results = []
+        if diagnostic_root:
+            diagnostic_root.mkdir(parents=True, exist_ok=False)
+            if names:
+                references[0].save(diagnostic_root / "00_reference.png", format="PNG")
         with self.lock:
             for chosen_seed, target in zip(seeds, targets):
-                image, seconds, peak, reserved = self._infer(
+                image, seconds, peak, reserved, tokenization = self._infer(
                     style, negative, dims, chosen_seed, chosen_steps, guidance, lora, sampler,
-                    prepared, latent_mask, strength, references, strength_ref,
+                    prepared, latent_mask, strength, references, strength_ref, require_no_truncation,
                 )
+                if diagnostic_root:
+                    image.save(diagnostic_root / "01_raw_generation.png", format="PNG")
                 raw_name = _suffix(target, ".original") if target else None
-                original = save(image, raw_name, "original")
+                original = save(image, raw_name, "original") if not diagnostic_root and not publication_gate else None
                 final_source = image.crop(crop) if crop else image
-                finished, grid = finish(final_source, width, height, colors, transparent)
+                if postprocess:
+                    from .images import remove_background
+                    stage = remove_background(final_source) if transparent else final_source
+                    if diagnostic_root and transparent:
+                        stage.save(diagnostic_root / "02_background_removed.png", format="PNG")
+                    from .collection import downscale
+                    finished, grid = downscale(stage, width, height, reduction_method, palette=colors)
+                    if diagnostic_root:
+                        finished.save(diagnostic_root / "03_resized.png", format="PNG")
+                        finished.save(diagnostic_root / "05_post_processed.png", format="PNG")
+                else:
+                    finished, grid = final_source, None
+                    if diagnostic_root:
+                        final_source.save(diagnostic_root / "05_post_processed.png", format="PNG")
                 if mask is not None:
                     finished = Image.composite(finished, init, mask)
+                validation = None
+                published_path = None
+                candidate_artifacts = None
+                if publication_gate:
+                    from .art_validation import validate_artistic_sprite
+                    validation = validate_artistic_sprite(finished, width, height)
+                    if validation["status"] == "candidate_rejection":
+                        from uuid import uuid4
+                        candidate_id = uuid4().hex[:12]
+                        candidate_root = f"outputs/diagnostics/artistic-candidates/{candidate_id}"
+                        raw_candidate = save(image, f"{candidate_root}/01_raw.png", "candidate")
+                        final_candidate = save(finished, f"{candidate_root}/02_candidate.png", "candidate")
+                        candidate_artifacts = {"raw": raw_candidate, "processed": final_candidate}
+                    else:
+                        published_path = save(finished, target, "artistic-sprite")
+                        original = save(image, _suffix(published_path, ".original"), "artistic-original")
+                else:
+                    published_path = save(finished, target, "sprite") if not diagnostic_root else None
+                if diagnostic_root:
+                    finished.save(diagnostic_root / "06_final_sprite.png", format="PNG")
                 results.append({
-                    "path": save(finished, target, "sprite"), "width": width, "height": height,
+                    "path": published_path, "width": width, "height": height,
                     "grid": grid, "original_path": original, "seed": chosen_seed,
                     "native_width": dims[0], "native_height": dims[1],
                     "seconds": seconds, "peak_vram_bytes": peak, "peak_reserved_vram_bytes": reserved,
@@ -329,6 +385,10 @@ class Engine:
                     "prompt": style, "negative_prompt": negative, "references": names,
                     "reference_strength": strength_ref if names else None, "source": source,
                     "strength": strength if source else None,
+                    "diagnostic_dir": str(diagnostic_root) if diagnostic_root else None,
+                    "reduction_method": reduction_method, "validation": validation,
+                    "candidate_artifacts": candidate_artifacts,
+                    "tokenization": tokenization,
                 })
         return results
 
@@ -379,3 +439,27 @@ def _mask(name, sprite):
     if mask.getbbox() is None:
         raise ValueError("Mask has no selected pixels.")
     return mask
+
+
+def _tokenization_report(pipe, prompt, negative):
+    report = {"truncated": False, "encoders": {}}
+    for name in ("tokenizer", "tokenizer_2"):
+        tokenizer = getattr(pipe, name)
+        limit = int(tokenizer.model_max_length)
+        fields = {}
+        for label, text in (("positive", prompt), ("negative", negative)):
+            ids = tokenizer(text, add_special_tokens=True, truncation=False)["input_ids"]
+            truncated = len(ids) > limit
+            omitted = ids[limit-1:-1] if truncated else []
+            fields[label] = {
+                "token_count_with_special_tokens": len(ids), "limit": limit, "truncated": truncated,
+                "truncated_suffix": tokenizer.decode(omitted, skip_special_tokens=True).strip() if omitted else "",
+            }
+            report["truncated"] = report["truncated"] or truncated
+        report["encoders"][name] = fields
+    report["truncated_suffixes"] = {
+        f"{encoder}.{label}": value["truncated_suffix"]
+        for encoder, fields in report["encoders"].items()
+        for label, value in fields.items() if value["truncated"]
+    }
+    return report

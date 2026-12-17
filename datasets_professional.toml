@@ -1,0 +1,39 @@
+[tasks.download]
+description = "Download assets from OpenGameArt and itch.io"
+run = "bash ./datasets_pipeline/download.sh"
+
+[tasks.extract]
+description = "Extract spritesheets and separate individual sprites"
+run = "bash ./datasets_pipeline/extract.sh"
+
+[tasks.normalize]
+description = "Normalize grid, palette and dimensions for training"
+run = "bash ./datasets_pipeline/normalize.sh"
+
+[tasks.deduplicate]
+description = "Remove duplicates and near-duplicates"
+run = "bash ./datasets_pipeline/deduplicate.sh"
+
+[tasks.caption]
+description = "Generate English captions with artistic features"
+run = ".pixel-workspace/pixel-art-xl-venv/bin/python -m datasets_professional.captions"
+
+[tasks.review]
+description = "Curate dataset with 0-10 scores per artistic foundation"
+run = ".pixel-workspace/pixel-art-xl-venv/bin/python -m datasets_professional.review"
+
+[tasks.validate]
+description = "Validate sprite quality metrics against baseline"
+run = ".pixel-workspace/pixel-art-xl-venv/bin/python -m datasets_professional.validate"
+
+[tasks.train_lora]
+description = "Train LoRA SDXL on curated professional sprites"
+run = ".pixel-workspace/pixel-art-xl-venv/bin/python -m train_professional.lora_training"
+
+[tasks.benchmark]
+description = "Compare against Pixel Art XL original with fixed seeds"
+run = ".pixel-workspace/pixel-art-xl-venv/bin/python -m train_professional.benchmark"
+
+[tasks.export_dataset_json]
+description = "Export final dataset as structured JSON for API use"
+run = ".pixel-workspace/pixel-art-xl-venv/bin/python -m datasets_professional.export_json"

@@ -18,7 +18,7 @@ generation_slot = asyncio.Lock()
 
 async def action(task, *args):
     process = await asyncio.create_subprocess_exec(
-        "bash", str(ROOT / "orchestration/audio.sh"), task, *args,
+        "bash", str(ROOT / "scripts/audio.sh"), task, *args,
         cwd=ROOT, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
         start_new_session=True,
     )

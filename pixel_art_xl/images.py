@@ -9,7 +9,7 @@ from PIL import Image, ImageDraw, ImageOps
 
 from .weights import ROOT
 
-ASSETS = (ROOT / "game-assets").resolve()
+ASSETS = (ROOT / "exemples" / "game-assets").resolve()
 OUTPUTS = ROOT.resolve() / "outputs"
 BACKGROUND_TOLERANCE = 44
 
@@ -23,7 +23,7 @@ def asset_path(name: str) -> Path:
         base = ASSETS
     path = (base / relative).resolve()
     if not path.is_relative_to(base):
-        raise ValueError("Use a path inside game-assets or outputs.")
+        raise ValueError("Use a path inside exemples/game-assets or outputs.")
     return path
 
 
@@ -63,6 +63,17 @@ def save(image: Image.Image, name: str | None, label: str) -> str:
 def palette_colors(value: str | list[str] | None) -> np.ndarray | None:
     if value is None:
         return None
+    # Profiles and internal callers may already provide an RGB ndarray. Keep
+    # this path separate from textual palette parsing, which expects hex codes.
+    if isinstance(value, np.ndarray):
+        colors = np.asarray(value)
+        if colors.ndim != 2 or colors.shape[1] != 3 or not 1 <= len(colors) <= 256:
+            raise ValueError("Palette arrays must contain 1–256 RGB colors.")
+        if not np.issubdtype(colors.dtype, np.number) or not np.isfinite(colors).all():
+            raise ValueError("Palette array channels must be finite numbers.")
+        if np.any(colors < 0) or np.any(colors > 255):
+            raise ValueError("Palette array channels must be between 0 and 255.")
+        return np.rint(colors).astype(np.uint8)
     if isinstance(value, str) and Path(value).suffix.lower() in {".gpl", ".hex"}:
         path = asset_path(value)
         lines = path.read_text(encoding="utf-8-sig").splitlines()
@@ -236,7 +247,10 @@ def _oklab(colors: np.ndarray) -> np.ndarray:
                                     [.02590404, .78277177, -.80867577]], dtype=np.float32).T
 
 
-def quantize(image: Image.Image, colors: np.ndarray | None, limit: int = 20) -> Image.Image:
+def quantize(image: Image.Image, colors: np.ndarray | None, limit: int = 20,
+             lightness_weight: float = 1.0) -> Image.Image:
+    if lightness_weight <= 0:
+        raise ValueError('lightness_weight must be positive')
     data = np.array(image.convert("RGBA"))
     opaque = data[..., 3] >= 128
     data[~opaque] = 0
@@ -251,6 +265,8 @@ def quantize(image: Image.Image, colors: np.ndarray | None, limit: int = 20) -> 
         pixels = Image.fromarray(data[opaque, :3][None, ...])
         colors = np.array(pixels.quantize(colors=limit).getpalette()[:limit * 3]).reshape(-1, 3)
     source, target = _oklab(unique), _oklab(colors)
+    source[:, 0] *= lightness_weight
+    target[:, 0] *= lightness_weight
     mapped = np.empty(len(unique), dtype=np.int32)
     for index in range(0, len(unique), 4096):
         distance = ((source[index:index + 4096, None] - target) ** 2).sum(axis=-1)

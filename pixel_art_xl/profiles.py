@@ -32,5 +32,5 @@ def load_profile(name: str | None) -> Profile:
     if name is None:
         return Profile()
     if not name.replace("-", "").replace("_", "").isalnum():
-        raise ValueError("Supply a profile name from profiles/ without the .json suffix.")
-    return Profile.model_validate_json((ROOT / "profiles" / f"{name}.json").read_text())
+        raise ValueError("Supply a profile name from examples/profiles/ without the .json suffix.")
+    return Profile.model_validate_json((ROOT / "examples" / "profiles" / f"{name}.json").read_text())
