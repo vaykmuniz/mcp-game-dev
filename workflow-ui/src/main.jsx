@@ -177,7 +177,7 @@ function App() {
       let result
       if (active.id === 'generate') {
         if (!prompt.trim()) throw new Error('Escreva um prompt para gerar o primeiro sprite.')
-        const request = { prompt: prompt.trim(), negative_prompt: params.negative || undefined, width: Number(params.width), height: Number(params.height), seed: params.seed ? Number(params.seed) : undefined, transparent: true }
+        const request = { prompt: prompt.trim(), negative_prompt: params.negative || undefined, width: Number(params.width), height: Number(params.height), seed: params.seed ? Number(params.seed) : undefined, asset_type: 'sprite', postprocess: false }
         const job = await callTool('start_sprite_job', request)
         window.localStorage.setItem(ACTIVE_JOB_KEY, JSON.stringify({ jobId: job.job_id, prompt: prompt.trim(), step, priorEvents: events, createdAt: Date.now() }))
         result = await waitForSpriteJob(job.job_id)
@@ -185,7 +185,7 @@ function App() {
       } else if (active.id === 'refine') {
         if (!previous?.path) throw new Error('Gere um sprite antes de iniciar o refinamento.')
         if (!prompt.trim()) throw new Error('Escreva o que deseja alterar, ou use “Pular refinamento”.')
-        const job = await callTool('start_edit_sprite_job', { source: previous.path, prompt: prompt.trim(), width: Number(params.width), height: Number(params.height), seed: params.seed ? Number(params.seed) : undefined, transparent: true })
+        const job = await callTool('start_edit_sprite_job', { source: previous.path, prompt: prompt.trim(), width: Number(params.width), height: Number(params.height), seed: params.seed ? Number(params.seed) : undefined, asset_type: 'sprite', postprocess: false })
         window.localStorage.setItem(ACTIVE_JOB_KEY, JSON.stringify({ jobId: job.job_id, prompt: prompt.trim(), step, priorEvents: events, createdAt: Date.now() }))
         result = await waitForSpriteJob(job.job_id)
         window.localStorage.removeItem(ACTIVE_JOB_KEY)
@@ -195,7 +195,7 @@ function App() {
         return
       } else if (active.id === 'tiles') {
         if (!prompt.trim()) throw new Error('Descreva o tileset que deseja gerar.')
-        const job = await callTool('start_sprite_job', { prompt: prompt.trim(), width: Number(params.width), height: Number(params.height), seed: params.seed ? Number(params.seed) : undefined, transparent: true })
+        const job = await callTool('start_sprite_job', { prompt: prompt.trim(), width: Number(params.width), height: Number(params.height), seed: params.seed ? Number(params.seed) : undefined, asset_type: 'tile', postprocess: false })
         result = await waitForSpriteJob(job.job_id)
       } else if (active.id === 'animation-batch') {
         const base = events[3]
@@ -210,7 +210,7 @@ function App() {
             source: base.path, prompt: promptText,
             negative_prompt: `${params.negative || ''}, unchanged pose, static standing pose, same pose as reference, multiple characters, extra limbs`,
             strength: 0.72, width: Number(params.width), height: Number(params.height),
-            seed: params.seed ? Number(params.seed) + index : undefined, transparent: true,
+            seed: params.seed ? Number(params.seed) + index : undefined, asset_type: 'sprite', postprocess: false,
             output_path: `outputs/character-poses-${Date.now()}-${index + 1}.png`,
           })
           const frameResult = await waitForSpriteJob(job.job_id)

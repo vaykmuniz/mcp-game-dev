@@ -12,6 +12,14 @@ Use [mise](https://mise.jdx.dev/) para instalar e executar os serviços deste wo
 | Stable Audio | Gera efeitos e trilhas de áudio localmente. | [stable-audio-3](https://github.com/Stability-AI/stable-audio-3) |
 | Pixie (legado) | Gerador de sprites anterior, mantido neste workspace para referência. | [Pixie](https://github.com/EmilioSchwaiger/Pixie) |
 
+## Pixel Art XL
+
+`./install.sh --core` instala SDXL Base 1.0, o VAE corrigido para FP16 e o LoRA de nerijs. A instalação completa também baixa LCM e IP-Adapter.
+
+Por padrão, `generate_sprite`, `start_sprite_job` e `generate_variations` usam o texto fornecido, Euler, 25 passos, guidance 5.5 e LoRA 1.0. O PNG `.original.png` mantém a resolução nativa e o fundo. Largura e altura orientam a proporção. Perfis, referências e pós-processamento são opcionais.
+
+Para comparar resultados, use o mesmo prompt e a mesma seed. Para reduzir de 1024 × 1024 para 128 × 128 sem alterar o original, use `pixel_perfect_downscale` com `method="nearest"`.
+
 ## Comandos básicos
 
 Instale cada conjunto uma vez:

@@ -9,7 +9,7 @@ PROFILES = {
     "classic": {"families": 4, "tone_count": 3, "budget": 12, "merge_delta": .045},
     "detailed": {"families": 4, "tone_count": 4, "budget": 16, "merge_delta": .035},
 }
-PALETTE_BUDGETS = (6, 8, 12, 16)
+PALETTE_BUDGETS = (6, 8, 12, 16, 24, 32)
 
 
 def _srgb_to_oklab(rgb):

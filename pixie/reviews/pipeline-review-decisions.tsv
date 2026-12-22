@@ -1,5 +1,5 @@
 ts	phase	decision	why	evidence	result
-2026-11-15	frame	Review code without starting training or changing extraction gates	The user requested issues and hardware optimization ideas	AGENTS.md; reviews/pipeline-hardware-review.md	read-only source investigation
+2026-11-15	frame	Review code without starting training or changing extraction gates	The user requested issues and hardware optimization ideas	reviews/pipeline-hardware-review.md	read-only source investigation
 2026-11-15	coverage	Partition review into training, data, and inference	Independent components need focused source tracing	/root/training_audit; /root/data_audit; /root/inference_audit	all slices returned findings
 2026-11-15	verification	Separate code defects and isolated reproductions from GPU hypotheses	No checkpoint, dataset, or project venv was supplied	reviews/pipeline-hardware-review.md	no hardware speedup claimed
 2026-11-15	priorities	Put holdout admission and output preservation before speed work	Exports can include a known holdout and dataset preparation deletes its destination	web/lib/flywheel.mjs:829; data-pipeline/scripts/sheets.py:4	issues recorded

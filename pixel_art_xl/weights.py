@@ -53,12 +53,12 @@ def main():
 
     parser = argparse.ArgumentParser()
     selection = parser.add_mutually_exclusive_group()
-    selection.add_argument("--core", action="store_true", help="Skip the optional IP-Adapter weights")
+    selection.add_argument("--core", action="store_true", help="Install only SDXL, Pixel Art XL and the fixed VAE")
     selection.add_argument("--reference-only", action="store_true")
     args = parser.parse_args()
-    repos = [IP] if args.reference_only else [BASE, PIXEL, LCM, VAE]
+    repos = [IP] if args.reference_only else [BASE, PIXEL, VAE]
     if not (args.core or args.reference_only):
-        repos.append(IP)
+        repos.extend([LCM, IP])
     for repo in repos:
         print(f"Installing {repo}", flush=True)
         snapshot_download(

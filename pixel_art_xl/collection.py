@@ -116,7 +116,7 @@ def references(category_name=None, query='', limit=4):
     return records[:limit]
 
 
-def downscale(image, width, height, method='grid', cleanup=False):
+def downscale(image, width, height, method='grid', cleanup=False, quantize_colors=None, pixeloe_thickness=3):
     if not 1 <= width <= 256 or not 1 <= height <= 256:
         raise ValueError('Dimensions must be between 1 and 256.')
     if method == 'nearest':
@@ -171,16 +171,15 @@ def downscale(image, width, height, method='grid', cleanup=False):
     elif method == 'pixeloe':
         from .pixelization import pixelize_rgba
 
-        result, grid = pixelize_rgba(image, width, height), None
+        result, grid = pixelize_rgba(image, width, height, pixeloe_thickness), None
     else:
         raise ValueError('method must be nearest, contour, dominant, grid or pixeloe')
     if cleanup:
-        data = np.array(result)
-        mask = data[:, :, 3] > 0
-        p = np.pad(mask, 1)
-        neighbors = sum(p[1+dy:1+dy+mask.shape[0], 1+dx:1+dx+mask.shape[1]].astype(np.uint8) for dy,dx in ((-1,0),(1,0),(0,-1),(0,1)))
-        data[mask & (neighbors == 0)] = 0
-        result = Image.fromarray(data)
+        from .images import clean_isolated_color_pixels
+        result = clean_isolated_color_pixels(result)
+    if quantize_colors is not None:
+        from .images import quantize
+        result = quantize(result, limit=quantize_colors)
     return result, grid
 
 

@@ -6,7 +6,7 @@
   "lighting": "warm upper-left light, cool shadows",
   "proportions": "simplified, readable proportions",
   "reference_images": [],
-  "prompt": "single isolated pixel art game sprite, centered, full silhouette, deliberate bold pixel clusters, small number of flat colors, on a pure white background",
+  "prompt": "single isolated pixel art game sprite, centered, full silhouette, deliberate bold pixel clusters, on a pure white background",
   "negative_prompt": "photo, 3D render, smooth gradients, text, watermark, vignette, floor, cast shadow, busy scene, duplicates, cropped",
   "lora_strength": 1.2,
   "reference_strength": 0.5,

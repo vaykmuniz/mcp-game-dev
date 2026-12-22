@@ -12,7 +12,6 @@ from PIL import Image, ImageDraw
 
 from pipelines.check import session_at
 from pipelines.validate import call
-from pixel_art_xl.collection import extract_palette
 from pixel_art_xl.images import asset_path, read_image, save
 from pixel_art_xl.weights import REVISION
 
@@ -105,15 +104,15 @@ async def background_mask(session, source):
     return white, BACKGROUND
 
 
-async def reduce(session, out, key, source, masked, background, side, method, palette):
+async def reduce(session, out, key, source, masked, background, side, method):
     path = f"{out}/{key}-foreground.png"
     if not asset_path(path).is_file():
         await call(session, "pixel_perfect_downscale", {
             "source": masked, "width": side, "height": side,
-            "method": method, "palette": palette, "output_path": path,
+            "method": method, "output_path": path,
         })
     validation = await call(session, "validate_sprite", {
-        "source": path, "width": side, "height": side, "palette": palette,
+        "source": path, "width": side, "height": side,
     })
     validation["checks"]["transparency"] = 0 in validation["metrics"]["alpha_values"]
     zoom = image_path(f"{out}/{key}-foreground-4x.png", enlarge(read_image(path)))
@@ -234,7 +233,7 @@ async def run(args, directory):
         original = read_image(reference)
         subjects[theme] = {
             "reference": reference, "sha256": sha256(asset_path(reference).read_bytes()).hexdigest(),
-            "prompt": f"{prompt}, {STYLE}", "palette": extract_palette([reference], 16),
+            "prompt": f"{prompt}, {STYLE}",
             "path": f"{out}/{theme}/original.png", "zoom": f"{out}/{theme}/original-4x.png",
         }
     config = {
@@ -281,7 +280,7 @@ async def run(args, directory):
                             masked, background = await background_mask(session, source)
                             for side, key in pending.items():
                                 manifest["results"][key] = await reduce(
-                                    session, out, key, source, masked, background, side, method, subject["palette"],
+                                    session, out, key, source, masked, background, side, method,
                                 )
                                 update_manifest(path, manifest)
                         print(f"{theme}/{seed}/{pipeline}: {len(manifest['results'])}/160", flush=True)

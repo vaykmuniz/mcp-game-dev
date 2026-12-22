@@ -247,10 +247,14 @@ def _oklab(colors: np.ndarray) -> np.ndarray:
                                     [.02590404, .78277177, -.80867577]], dtype=np.float32).T
 
 
-def quantize(image: Image.Image, colors: np.ndarray | None, limit: int = 20,
+def quantize(image: Image.Image, colors: np.ndarray | None = None, limit: int | None = None,
              lightness_weight: float = 1.0) -> Image.Image:
     if lightness_weight <= 0:
         raise ValueError('lightness_weight must be positive')
+    if limit is not None and not 1 <= limit <= 256:
+        raise ValueError('limit must be between 1 and 256')
+    if colors is None and limit is None:
+        return image.convert("RGBA").copy()
     data = np.array(image.convert("RGBA"))
     opaque = data[..., 3] >= 128
     data[~opaque] = 0
@@ -275,8 +279,57 @@ def quantize(image: Image.Image, colors: np.ndarray | None, limit: int = 20,
     return Image.fromarray(data)
 
 
-def finish(image: Image.Image, width: int, height: int, colors: np.ndarray | None,
-           transparent: bool = True) -> tuple[Image.Image, dict]:
+def finish(image: Image.Image, width: int, height: int, colors: np.ndarray | None = None,
+           transparent: bool = True, quantize_limit: int | None = None) -> tuple[Image.Image, dict]:
     masked = remove_background(image) if transparent else image
     normalized, grid = normalize(masked, width, height)
-    return quantize(normalized, colors), grid
+    return quantize(normalized, colors, limit=quantize_limit), grid
+
+
+def clean_isolated_color_pixels(image: Image.Image, max_oklab_distance: float = .045) -> Image.Image:
+    """Repair only enclosed, low-contrast singleton color components.
+
+    Silhouette pixels and high-contrast isolated details remain untouched.
+    """
+    data = np.asarray(image.convert("RGBA")).copy()
+    opaque = data[..., 3] >= 128
+    height, width = opaque.shape
+    if height < 3 or width < 3 or not opaque.any():
+        return Image.fromarray(data)
+    colors, inverse, counts = np.unique(data[opaque, :3], axis=0, return_inverse=True, return_counts=True)
+    ys, xs = np.nonzero(opaque)
+    labels = np.full(opaque.shape, -1, dtype=np.int32)
+    labels[ys, xs] = inverse
+    lab = _oklab(data[..., :3].reshape(-1, 3)).reshape(height, width, 3)
+    from collections import Counter, deque
+    seen = np.zeros(opaque.shape, dtype=bool)
+    for y0, x0 in zip(ys, xs):
+        color_id = labels[y0, x0]
+        if seen[y0, x0] or counts[color_id] > 2:
+            continue
+        seen[y0, x0] = True
+        queue = deque([(int(y0), int(x0))])
+        component = []
+        while queue:
+            y, x = queue.popleft()
+            component.append((y, x))
+            for ny, nx in ((y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1)):
+                if 0 <= ny < height and 0 <= nx < width and not seen[ny, nx] and labels[ny, nx] == color_id:
+                    seen[ny, nx] = True
+                    queue.append((ny, nx))
+        if len(component) != 1:
+            continue
+        y, x = component[0]
+        if y == 0 or x == 0 or y == height - 1 or x == width - 1:
+            continue
+        if not np.all(opaque[y - 1:y + 2, x - 1:x + 2]):
+            continue
+        neighbors = np.concatenate((data[y - 1:y + 2, x - 1:x + 2, :3].reshape(-1, 3)[:4],
+                                    data[y - 1:y + 2, x - 1:x + 2, :3].reshape(-1, 3)[5:]))
+        neighbor_colors, neighbor_counts = np.unique(neighbors, axis=0, return_counts=True)
+        winner_index = int(neighbor_counts.argmax())
+        winner = neighbor_colors[winner_index]
+        distance = np.linalg.norm(lab[y, x] - _oklab(winner[None])[0])
+        if neighbor_counts[winner_index] >= 6 and distance <= max_oklab_distance:
+            data[y, x, :3] = winner
+    return Image.fromarray(data)

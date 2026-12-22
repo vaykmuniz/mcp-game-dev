@@ -6,7 +6,7 @@ The real warm-start smoke test (v3 checkpoint, palette, CLIP-L weights,
 tokenizer) is run by the operator on the training machine; you will not get
 those files or their paths.
 
-Read first: `AGENTS.md`, `docs/pixie32-plan.md`, `docs/dataset-krea2-combined.md`,
+Read first: `docs/pixie32-plan.md`, `docs/dataset-krea2-combined.md`,
 `reviews/` on branch `review/pipeline-hardware-20261115` (findings 4 and 6).
 
 ## Deliverable

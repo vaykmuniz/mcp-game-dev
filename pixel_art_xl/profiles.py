@@ -5,6 +5,16 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .weights import ROOT
 
+ASSET_TYPES = ("sprite", "tile", "texture", "scene", "ui")
+
+
+def background_removal_enabled(asset_type: str, transparent: bool | None = None) -> bool:
+    if asset_type not in ASSET_TYPES:
+        raise ValueError(f"asset_type must be one of {', '.join(ASSET_TYPES)}.")
+    if asset_type in {"tile", "texture"} and transparent is True:
+        raise ValueError("Background removal is disabled for tiles and textures.")
+    return asset_type == "sprite" if transparent is None else transparent
+
 
 class Profile(BaseModel):
     model_config = ConfigDict(extra="forbid")

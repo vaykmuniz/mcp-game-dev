@@ -10,7 +10,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 from pipelines.check import session_at
-from pixel_art_xl.images import ASSETS, asset_name, asset_path, finish, palette_colors, read_image, save
+from pixel_art_xl.images import ASSETS, asset_name, asset_path, finish, read_image, save
 from pixel_art_xl.profiles import load_profile
 
 SUBJECTS = {
@@ -32,19 +32,20 @@ async def call(session, tool, arguments=None):
     return result.content
 
 
-def invariants(image, side, colors):
+def invariants(image, side, colors=None):
     data = np.asarray(image)
     alpha = data[..., 3]
     assert image.size == (side, side), image.size
     assert set(np.unique(alpha)) <= {0, 255}, "Fractional alpha"
     assert (alpha == 255).any(), "Empty sprite"
-    allowed = set(map(tuple, colors))
     used = set(map(tuple, data[alpha == 255, :3]))
-    assert used <= allowed, "RGB outside palette"
+    if colors is not None:
+        allowed = set(map(tuple, colors))
+        assert used <= allowed, "RGB outside palette"
     return {
         "transparent_percent": round(100 * float((alpha == 0).mean()), 2),
         "colors": len(used),
-        "rgb_in_palette": True,
+        "rgb_in_palette": used <= set(map(tuple, colors)) if colors is not None else None,
         "binary_alpha": True,
     }
 
@@ -116,7 +117,6 @@ def next_variant_path(out, category, index):
 
 async def run(out, sampler, categories, only_smoke):
     profile = load_profile("medieval")
-    colors = palette_colors(profile.palette)
     directory = asset_path(out)
     directory.mkdir(parents=True, exist_ok=True)
     manifest = directory / "measurements.json"
@@ -135,11 +135,22 @@ async def run(out, sampler, categories, only_smoke):
                     "prompt": SUBJECTS[category], "profile": "medieval", "sampler": sampler,
                     "output_path": base + "-sprite.png", "seed": profile.seeds[index],
                 })
-                final_32, grid = finish(read_image(result["original_path"]), 32, 32, colors)
-                result["path_32"] = save(final_32, base + "-32.png", "sprite")
-                result["grid_32"] = grid
-                result["checks_32"] = invariants(final_32, 32, colors)
-                result["checks_64"] = invariants(read_image(result["path"]), 64, colors)
+                result["raw_path"] = result["path"]
+                processed_64 = await call(session, "pixel_perfect_downscale", {
+                    "source": result["original_path"], "width": 64, "height": 64,
+                    "method": "nearest", "remove_flat_background": True, "asset_type": "sprite",
+                    "output_path": base + "-sprite.png",
+                })
+                processed_32 = await call(session, "pixel_perfect_downscale", {
+                    "source": result["original_path"], "width": 32, "height": 32,
+                    "method": "nearest", "remove_flat_background": True, "asset_type": "sprite",
+                    "output_path": base + "-32.png",
+                })
+                result["path"] = processed_64["path"]
+                result["path_32"] = processed_32["path"]
+                result["grid_32"] = None
+                result["checks_32"] = invariants(read_image(result["path_32"]), 32)
+                result["checks_64"] = invariants(read_image(result["path"]), 64)
                 variants.append(result)
                 write_manifest(manifest, {"categories": records})
                 print(f"{category} {index + 1}: {result['seconds']} s | "
@@ -161,20 +172,19 @@ def refine(out):
     """Reprocess retained originals after adjusting the pixel finishing pipeline."""
     root = asset_path(out)
     data = json.loads((root / "measurements.json").read_text())
-    colors = palette_colors(load_profile("medieval").palette)
     directory = root / "refined"
     directory.mkdir(exist_ok=False)
     for category, variants in data["categories"].items():
         for index, variant in enumerate(variants, 1):
             original = read_image(variant["original_path"])
             for side in (32, 64):
-                finished, grid = finish(original, side, side, colors)
+                finished, grid = finish(original, side, side)
                 name = directory / f"{category}-{index}-{side}-sprite.png"
                 path = save(finished, asset_name(name), "sprite")
                 if side == 32:
-                    variant.update(path_32=path, grid_32=grid, checks_32=invariants(finished, side, colors))
+                    variant.update(path_32=path, grid_32=grid, checks_32=invariants(finished, side))
                 else:
-                    variant.update(path=path, grid=grid, checks_64=invariants(finished, side, colors))
+                    variant.update(path=path, grid=grid, checks_64=invariants(finished, side))
     contact_sheet(directory, data["categories"])
     write_manifest(directory / "measurements.json", data)
     print(f"Folha refinada em {directory / 'comparison.png'}", flush=True)

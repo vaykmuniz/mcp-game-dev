@@ -7,6 +7,7 @@ from time import time
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
+import numpy as np
 from dotenv import load_dotenv
 from fastmcp import FastMCP
 from fastmcp.utilities.types import Image as MCPImage
@@ -32,6 +33,7 @@ Lora = Annotated[float, Field(ge=0, le=2)]
 Strength = Annotated[float, Field(gt=0, le=1)]
 Palette = str | list[str]
 ArtisticReduction = Literal["contour", "nearest", "pixeloe"]
+AssetType = Literal["sprite", "tile", "texture", "scene", "ui"]
 
 
 async def _render(options):
@@ -77,9 +79,10 @@ async def generate_sprite(
     reference_image: str | None = None, seed: Seed | None = None,
     steps: Steps | None = None, guidance_scale: Guidance | None = None, lora_strength: Lora | None = None,
     output_path: str | None = None, profile: str | None = None, sampler: Sampler = "euler",
-    transparent: bool = True,
+    transparent: bool | None = None, asset_type: AssetType = "sprite", postprocess: bool = False,
+    reduction_method: Literal["nearest", "contour", "dominant", "grid", "pixeloe"] = "nearest",
 ) -> dict:
-    """Generate a sprite and save the raw image plus normalized PNG. References are relative to game-assets and the outputs/ prefix selects the workspace output directory."""
+    """Use the supplied prompt verbatim with SDXL and Pixel Art XL by default. Width and height set proportions. Returns the native .original.png unless postprocessing is requested."""
     options = locals().copy()
     return (await _render(options))[0]
 
@@ -92,7 +95,8 @@ async def start_sprite_job(
     steps: Steps | None = None, guidance_scale: Guidance | None = None,
     lora_strength: Lora | None = None, output_path: str | None = None,
     profile: str | None = None, sampler: Sampler = "euler",
-    transparent: bool = True,
+    transparent: bool | None = None, asset_type: AssetType = "sprite", postprocess: bool = False,
+    reduction_method: Literal["nearest", "contour", "dominant", "grid", "pixeloe"] = "nearest",
 ) -> dict:
     """Start sprite generation in the background and return a job ID immediately.
 
@@ -111,7 +115,9 @@ async def start_edit_sprite_job(
     seed: Seed | None = None, steps: Steps | None = None,
     guidance_scale: Guidance | None = None, lora_strength: Lora | None = None,
     output_path: str | None = None, profile: str | None = None,
-    sampler: Sampler = "euler", transparent: bool = True,
+    sampler: Sampler = "euler", transparent: bool | None = None,
+    asset_type: AssetType = "sprite", postprocess: bool = False,
+    reduction_method: Literal["nearest", "contour", "dominant", "grid", "pixeloe"] = "nearest",
 ) -> dict:
     """Start image-to-image editing in the background and return a job ID."""
     options = locals().copy()
@@ -158,8 +164,10 @@ async def generate_artistic_sprite(
     reference_strength: Strength | None = None,
     output_path: str | None = None,
     profile: str = "diagnostic-benchmark-64",
+    asset_type: AssetType = "sprite",
+    postprocess: bool = False,
 ) -> dict:
-    """Generate a 64px-class character/creature using the benchmark artistic profile.
+    """Generate a character/creature using the benchmark settings.
 
     The benchmark defaults are applied automatically. Failed composition/alpha/
     contrast screens are retained under outputs/diagnostics and never published
@@ -174,15 +182,16 @@ async def generate_artistic_sprite(
         "prompt": prompt, "negative_prompt": negative_prompt, "seed": seed,
         "width": width, "height": height, "steps": steps,
         "guidance_scale": guidance_scale, "lora_strength": lora_strength,
-        "sampler": sampler, "transparent": True, "profile": profile,
+        "sampler": sampler, "transparent": None, "profile": profile,
         "reference_image": reference_image,
         "reference_strength": reference_strength, "output_path": output_path,
-        "reduction_method": reduction_method, "publication_gate": True,
+        "reduction_method": reduction_method, "publication_gate": postprocess,
+        "postprocess": postprocess, "asset_type": asset_type,
         "require_no_truncation": True,
     }
     result = (await _render(options))[0]
     result["profile"] = profile
-    result["publication_status"] = result["validation"]["status"]
+    result["publication_status"] = result["validation"]["status"] if result["validation"] else "raw_original"
     result["native_resolution_required"] = 1024
     return result
 
@@ -193,7 +202,9 @@ async def generate_variations(
     width: Size | None = None, height: Size | None = None,
     reference_image: str | None = None, seed: Seed | None = None, steps: Steps | None = None,
     guidance_scale: Guidance | None = None, lora_strength: Lora | None = None, output_path: str | None = None,
-    profile: str | None = None, sampler: Sampler = "lcm", transparent: bool = True,
+    profile: str | None = None, sampler: Sampler = "euler", transparent: bool | None = None,
+    asset_type: AssetType = "sprite", postprocess: bool = False,
+    reduction_method: Literal["nearest", "contour", "dominant", "grid", "pixeloe"] = "nearest",
 ) -> dict:
     """Generate independent alternatives. A seed starts a sequence, and filenames receive numbered suffixes."""
     options = locals().copy()
@@ -206,7 +217,9 @@ async def edit_sprite(
     width: Size | None = None, height: Size | None = None,
     seed: Seed | None = None, steps: Steps | None = None, guidance_scale: Guidance | None = None,
     lora_strength: Lora | None = None, output_path: str | None = None, profile: str | None = None,
-    sampler: Sampler = "euler", transparent: bool = True,
+    sampler: Sampler = "euler", transparent: bool | None = None,
+    asset_type: AssetType = "sprite", postprocess: bool = False,
+    reduction_method: Literal["nearest", "contour", "dominant", "grid", "pixeloe"] = "nearest",
 ) -> dict:
     """Edit with SDXL image-to-image. Lower strength retains more of the input sprite."""
     options = locals().copy()
@@ -222,7 +235,9 @@ async def edit_sprite_region(
     source: str, mask_image: str, prompt: str, strength: Strength = 0.65, negative_prompt: str | None = None,
     seed: Seed | None = None, steps: Steps | None = None,
     guidance_scale: Guidance | None = None, lora_strength: Lora | None = None, output_path: str | None = None,
-    profile: str | None = None, sampler: Sampler = "euler", transparent: bool = True,
+    profile: str | None = None, sampler: Sampler = "euler", transparent: bool | None = None,
+    asset_type: AssetType = "sprite", postprocess: bool = False,
+    reduction_method: Literal["nearest", "contour", "dominant", "grid", "pixeloe"] = "nearest",
 ) -> dict:
     """Inpaint a region. Use a same-size mask with white selected or nontransparent selected. Outside RGBA is exact."""
     options = locals().copy()
@@ -235,7 +250,9 @@ async def generate_from_reference(
     negative_prompt: str | None = None, width: Size | None = None, height: Size | None = None,
     seed: Seed | None = None, steps: Steps | None = None,
     guidance_scale: Guidance | None = None, lora_strength: Lora | None = None, output_path: str | None = None,
-    profile: str | None = None, sampler: Sampler = "euler", transparent: bool = True,
+    profile: str | None = None, sampler: Sampler = "euler", transparent: bool | None = None,
+    asset_type: AssetType = "sprite", postprocess: bool = False,
+    reduction_method: Literal["nearest", "contour", "dominant", "grid", "pixeloe"] = "nearest",
 ) -> dict:
     """Condition SDXL with IP-Adapter Plus using a supplied image or the project's reference images."""
     options = locals().copy()
@@ -256,10 +273,13 @@ def normalize_pixel_grid(
 
 @mcp.tool
 def remove_background(
-    source: str, output_path: str | None = None, tolerance: Annotated[int, Field(ge=0, le=100)] = BACKGROUND_TOLERANCE,
+    source: str, output_path: str | None = None, asset_type: AssetType = "sprite",
+    tolerance: Annotated[int, Field(ge=0, le=100)] = BACKGROUND_TOLERANCE,
     background_color: str | None = None,
 ) -> dict:
-    """Remove a flat frame-connected background. Optionally specify a hex background color."""
+    """Remove a flat frame-connected sprite background. Tiles and textures are always kept opaque."""
+    if asset_type in {"tile", "texture"}:
+        raise ValueError("Background removal is disabled for tiles and textures.")
     image = clear_background(read_image(source), tolerance, background_color)
     return {"path": save(image, output_path, "transparent"), "transparent_pixels": image.getchannel("A").histogram()[0]}
 
@@ -327,7 +347,7 @@ def find_sprite_references(category: str | None = None, query: str = "", limit: 
     return {"references": references(category, query, limit), "category": category, "query": query}
 
 
-async def _style_generate(prompt, category, references, source, mode, count, seed, width, height, strength, reference_strength, sampler, output_path):
+async def _style_generate(prompt, category, references, source, mode, count, seed, width, height, strength, reference_strength, sampler, output_path, asset_type="sprite", postprocess=False):
     from .collection import references as find_references, identity
     if not prompt.strip():
         raise ValueError("Describe the requested asset.")
@@ -349,7 +369,8 @@ async def _style_generate(prompt, category, references, source, mode, count, see
                    width=width, height=height, seed=seed, count=count, sampler=sampler,
                    output_path=output_path,
                    source=source if mode == 'img2img' else None, strength=strength,
-                   reference_images=chosen if mode == 'ip_adapter' else [], reference_strength=reference_strength)
+                   reference_images=chosen if mode == 'ip_adapter' else [], reference_strength=reference_strength,
+                   asset_type=asset_type, postprocess=postprocess, reduction_method="nearest")
     result = await _render(options)
     for item in result:
         item.update(style_references=chosen, category=category, reference_mode=mode)
@@ -360,46 +381,71 @@ async def _style_generate(prompt, category, references, source, mode, count, see
 async def generate_style_consistent_sprite(prompt: str, category: str = "character", references: list[str] | None = None,
         mode: Literal["ip_adapter", "img2img"] = "ip_adapter", source: str | None = None, seed: Seed | None = None,
         width: Size = 32, height: Size = 48, strength: Strength = 0.4, reference_strength: Strength = 0.5,
-        sampler: Sampler = "lcm", output_path: str | None = None) -> dict:
+        sampler: Sampler = "euler", output_path: str | None = None, asset_type: AssetType = "sprite",
+        postprocess: bool = False) -> dict:
     """Generate a sprite using curated references and category styling."""
-    return (await _style_generate(prompt, category, references, source, mode, 1, seed, width, height, strength, reference_strength, sampler, output_path))['variations'][0]
+    return (await _style_generate(prompt, category, references, source, mode, 1, seed, width, height, strength, reference_strength, sampler, output_path, asset_type, postprocess))['variations'][0]
 
 
 @mcp.tool
 async def generate_sprite_from_reference(prompt: str, references: list[str], mode: Literal["ip_adapter", "img2img"] = "ip_adapter",
         source: str | None = None, category: str = "character", seed: Seed | None = None, width: Size = 32,
         height: Size = 48, strength: Strength = 0.4, reference_strength: Strength = 0.5,
-        sampler: Sampler = "lcm", output_path: str | None = None) -> dict:
+        sampler: Sampler = "euler", output_path: str | None = None, asset_type: AssetType = "sprite",
+        postprocess: bool = False) -> dict:
     """Generate from selected visual references; img2img also requires source."""
     if not references:
         raise ValueError("Supply at least one reference.")
-    return (await _style_generate(prompt, category, references, source, mode, 1, seed, width, height, strength, reference_strength, sampler, output_path))['variations'][0]
+    return (await _style_generate(prompt, category, references, source, mode, 1, seed, width, height, strength, reference_strength, sampler, output_path, asset_type, postprocess))['variations'][0]
 
 
 @mcp.tool
 async def generate_sprite_variations(source: str, prompt: str, count: Annotated[int, Field(ge=2, le=8)] = 4,
         references: list[str] | None = None, category: str = "character", seed: Seed | None = None,
-        width: Size = 32, height: Size = 48, strength: Strength = 0.4, sampler: Sampler = "lcm",
-        output_path: str | None = None) -> dict:
+        width: Size = 32, height: Size = 48, strength: Strength = 0.4, sampler: Sampler = "euler",
+        output_path: str | None = None, asset_type: AssetType = "sprite", postprocess: bool = False) -> dict:
     """Generate reproducible img2img variations of an existing character."""
-    return await _style_generate(prompt, category, references or [source], source, 'img2img', count, seed, width, height, strength, 0.5, sampler, output_path)
+    return await _style_generate(prompt, category, references or [source], source, 'img2img', count, seed, width, height, strength, 0.5, sampler, output_path, asset_type, postprocess)
 
 
 @mcp.tool
 def pixel_perfect_downscale(source: str, width: Size, height: Size, method: Literal["nearest", "contour", "dominant", "grid", "pixeloe"] = "grid",
-        cleanup_isolated: bool = False, remove_flat_background: bool = False, output_path: str | None = None) -> dict:
-    """Reduce a PNG with solid pixels; isolated-pixel cleanup and background removal are optional."""
+        cleanup_isolated: bool = False, remove_flat_background: bool = False,
+        quantize_colors: Annotated[int | None, Field(ge=2, le=256)] = None,
+        pixeloe_thickness: Annotated[int, Field(ge=0, le=8)] = 3,
+        asset_type: AssetType = "sprite", output_path: str | None = None) -> dict:
+    """Reduce a PNG without color quantization by default; adaptive quantization is optional."""
     from .collection import downscale
     image = read_image(source)
     if remove_flat_background:
+        if asset_type in {"tile", "texture"}:
+            raise ValueError("Background removal is disabled for tiles and textures.")
         image = clear_background(image)
-    result, grid = downscale(image, width, height, method, cleanup_isolated)
-    return {"path": save(result, output_path, 'downscaled'), "width": width, "height": height, "method": method, "grid": grid}
+    result, grid = downscale(image, width, height, method, cleanup_isolated, quantize_colors, pixeloe_thickness)
+    from .quality import color_fidelity
+    return {"path": save(result, output_path, 'downscaled'), "width": width, "height": height,
+            "method": method, "grid": grid, "quantized": quantize_colors is not None,
+            "color_budget": quantize_colors,
+            "fidelity": color_fidelity(image, result)}
+
+
+@mcp.tool
+def quantize_sprite(source: str, colors: Annotated[int, Field(ge=2, le=256)],
+                    output_path: str | None = None) -> dict:
+    """Optionally quantize to an adaptive palette extracted from this image, without dithering."""
+    from .images import quantize
+    original = read_image(source)
+    image = quantize(original, limit=colors)
+    from .quality import color_fidelity
+    return {"path": save(image, output_path, "quantized"), "color_budget": colors,
+            "palette_colors": len(np.unique(np.asarray(image)[np.asarray(image)[..., 3] >= 128, :3], axis=0)),
+            "palette_source": source, "dithering": False,
+            "fidelity": color_fidelity(original, image)}
 
 
 @mcp.tool
 def experimental_artistic_finish(source: str, width: Size, height: Size,
-        color_budget: Literal[6, 8, 12, 16] | None = None,
+        color_budget: Literal[6, 8, 12, 16, 24, 32] | None = None,
         outline_thickness: Annotated[int, Field(ge=0, le=8)] = 2,
         remove_isolated: bool = True, alpha_mask: str | None = None,
         profile: Literal["strict", "classic", "detailed"] = "classic",

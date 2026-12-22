@@ -33,8 +33,8 @@
     "clusters": "contiguous color blocks with small intentional isolated details; inspect at native scale",
     "transparency": "PNG sprites commonly use transparent padding; margins and occupancy vary by image"
   },
-  "positive": "pixel art game sprite, low resolution, hand-placed pixels, intentional flat color clusters, readable silhouette, limited palette, hard pixel edges, selective dark outlines, block shading, isolated single game asset",
-  "negative": "photorealistic, smooth gradients, antialiasing, blurry edges, vector art, 3d render, subpixel details, painterly rendering, excessive colors, background scenery, text, watermark, sprite sheet, multiple subjects",
+  "positive": "pixel art game sprite, low resolution, hand-placed pixels, intentional flat color clusters, readable silhouette, hard pixel edges, selective dark outlines, block shading, isolated single game asset",
+  "negative": "photorealistic, smooth gradients, antialiasing, blurry edges, vector art, 3d render, subpixel details, painterly rendering, background scenery, text, watermark, sprite sheet, multiple subjects",
   "category_summary": {
     "character": {
       "candidates": 16,

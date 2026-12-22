@@ -147,9 +147,9 @@ Numbers below are copied from files in this tree unless marked otherwise.
 | v3 fixture parameter count | 66,309,632 | same file |
 | P32 unit tests | 34 passed in 12.385 s | same file, on that machine's CPU |
 | P32 production throughput and 12 GB fit | unmeasured | same file |
-| v3 CLIP-cache speed | about 9.6 step/s vs about 8.9 step/s online; about 1.2k images/s | `AGENTS.md`, recorded for a compiled batch-128 run on a 12 GB consumer GPU |
-| v3 reserved memory | about 6–6.5 GB | `AGENTS.md`, same recipe |
-| Chat worker memory | about 4.5 GB | `AGENTS.md` |
+| v3 CLIP-cache speed | about 9.6 step/s vs about 8.9 step/s online; about 1.2k images/s | Historical measurement for a compiled batch-128 run on a 12 GB consumer GPU |
+| v3 reserved memory | about 6–6.5 GB | Historical measurement for the same recipe |
+| Chat worker memory | about 4.5 GB | Historical measurement |
 | P32 profiled update | median 221 ms at batch 80; reserved 11.66 GB | `train/pixie32/compute-benchmark.md` (operator-supplied measurement; phase split is in that file) |
 
 Sheet timings for several GPU classes are tabulated in

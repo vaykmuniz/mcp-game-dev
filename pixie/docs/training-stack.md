@@ -95,7 +95,7 @@ At 227 images/s, the 12M-image run takes about 14.7 h (estimate from the measure
 
 ### 2.2 v3 / s7 (16×16, live model line)
 
-Recipe and flags are in `AGENTS.md` and `train/run_v3_full_linux.sh`. Speed history on 12 GB cards, batch 128:
+Recipe and flags are in `train/run_v3_full_linux.sh`. Speed history on 12 GB cards, batch 128:
 
 | Setup | step/s | Note |
 |---|---:|---|
@@ -175,7 +175,7 @@ The 5070 Ti was **slower** than the 3080 Ti on the same 2×2 setup (4.80 vs 3.07
 - **Model:** v3 s7 condboost 64M checkpoint, CLIP-L text, CFG 2.0, temperature 0.8, top-k 32. It samples 64 candidates per job and ranks them with the reward-v7 scorer (fallback `feat_linear`), then returns the top 4. `fast_sample.py` uses CUDA graphs on the live path.
 - **Job flow:** the worker long-polls `POST /api/worker/next` (server holds up to 20 s, client timeout 40 s), runs the job and posts `/api/worker/result`. The web app runs one job at a time with up to 12 waiting (`CHAT_QUEUE_MAX`), a 60 s job timeout, and drops queued jobs whose page stopped polling for 45 s. Browsers long-poll `/api/chat/status?wait=1` (25 s).
 - **Measured latency on the RTX 3060 Ti:** 1,108 to 1,783 ms per job end to end inside the worker, of which sampling is 517 to 790 ms (11 logged jobs). Round trip from submit to result in the backup test was 1.83 to 2.13 s.
-- **VRAM:** about 4.5 to 6 GB measured on the 12 GB card (`AGENTS.md`). Not measured on the 3060 Ti. Chat and Krea can't share the 8 GB card, so chat is paused for overnight Krea runs.
+- **VRAM:** about 4.5 to 6 GB in a historical measurement on the 12 GB card. Not measured on the 3060 Ti. Chat and Krea can't share the 8 GB card, so chat is paused for overnight Krea runs.
 
 ## 5. Known bottlenecks and open ideas
 
